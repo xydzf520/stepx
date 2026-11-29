@@ -571,6 +571,12 @@ impl WorkUiState {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum PhoneWorkSource {
+    WorkEditor { image: bool },
+    WorkspaceImage,
+}
+
 pub(super) enum WorkOutcome {
     ModelsVerified {
         models: Vec<amoo_catalog::ModelInfo>,
@@ -596,6 +602,7 @@ pub(super) enum WorkOutcome {
         catalog: std::result::Result<amoo_catalog::WorkCatalog, String>,
     },
     Sent {
+        source: PhoneWorkSource,
         receipt: amoo::PendingReply,
         draft: String,
         attachments: Vec<PathBuf>,
@@ -833,6 +840,7 @@ impl Companion {
                 self.status = self.work.status.clone();
             }
             WorkOutcome::Sent {
+                source,
                 receipt,
                 draft,
                 attachments,
@@ -848,18 +856,15 @@ impl Companion {
                 {
                     self.apply(Outcome::AmooCreated(receipt.key.clone()));
                 }
-                if self.fields[F_WORK_PROMPT].text.trim() == draft.trim() {
-                    self.fields[F_WORK_PROMPT].clear();
+                if matches!(source, PhoneWorkSource::WorkEditor { .. }) {
+                    if self.fields[F_WORK_PROMPT].text.trim() == draft.trim() {
+                        self.fields[F_WORK_PROMPT].clear();
+                    }
+                    if self.work.attachments == attachments {
+                        self.work.attachments.clear();
+                    }
                 }
-                if self.work.attachments == attachments {
-                    self.work.attachments.clear();
-                }
-                if self
-                    .workspace
-                    .running
-                    .as_ref()
-                    .is_some_and(|r| r.executor == stepx_companion::amoo_workspace::Executor::Image)
-                {
+                if matches!(source, PhoneWorkSource::WorkspaceImage) {
                     if self.fields[F_AMOO].text.trim() == draft.trim() {
                         self.fields[F_AMOO].clear();
                     }
@@ -2175,54 +2180,17 @@ impl Companion {
             .amoo_sessions
             .get(self.amoo_session_idx)
             .map(|s| s.session_key.clone());
-        anyhow::ensure!(
-            !session
-                .as_ref()
-                .is_some_and(|key| self.amoo_pending_reply.contains_key(key)),
-            "该会话仍在等待手机回复，请勿重复发送"
-        );
         if self.work.mode != 1 {
-            let _device = self
-                .selected
-                .clone()
-                .ok_or_else(|| anyhow::anyhow!("请先连接手机"))?;
-            let model = self.work.selected_model.clone();
-            let attachments = self.work.attachments.clone();
-            let image_task = self.work.mode == 2;
-            self.with_device(
-                if attachments.is_empty() {
-                    "正在把任务交给手机 Amoo…"
-                } else {
-                    "正在上传附件并交给手机 Amoo…"
+            self.send_phone_work(
+                session,
+                draft,
+                self.work.attachments.clone(),
+                PhoneWorkSource::WorkEditor {
+                    image: self.work.mode == 2,
                 },
-                move |adb, device| {
-                    let mut bus = amoo::AgentBus::connect(adb, &device)?;
-                    let key = match session {
-                        Some(key) => key,
-                        None => bus.create_session()?,
-                    };
-                    if let Some(model) = model {
-                        bus.set_session_model(&key, &model)?;
-                    }
-                    let message = if image_task {
-                        amoo_media::image_request(&draft)
-                    } else {
-                        draft.clone()
-                    };
-                    let mut receipt = if attachments.is_empty() {
-                        bus.send(&key, &message)?
-                    } else {
-                        amoo_media::send_files(adb, &device, &key, &message, &attachments)?
-                    };
-                    receipt.text = draft.clone();
-                    Ok(Outcome::Work(WorkOutcome::Sent {
-                        receipt,
-                        draft,
-                        attachments,
-                    }))
-                },
-            );
+            )?;
         } else {
+            self.ensure_work_session_ready(session.as_deref())?;
             let workspace = self.ensure_work_default_workspace()?;
             let attachments = self.work.attachments.clone();
             let mut request = work::WorkRequest {
@@ -2260,6 +2228,68 @@ impl Companion {
             };
             self.fields[F_WORK_PROMPT].clear();
         }
+        Ok(())
+    }
+
+    fn ensure_work_session_ready(&self, session: Option<&str>) -> Result<()> {
+        anyhow::ensure!(
+            !session.is_some_and(|key| self.amoo_pending_reply.contains_key(key)),
+            "该会话仍在等待手机回复，请勿重复发送"
+        );
+        Ok(())
+    }
+
+    pub(super) fn send_phone_work(
+        &mut self,
+        session: Option<String>,
+        draft: String,
+        attachments: Vec<PathBuf>,
+        source: PhoneWorkSource,
+    ) -> Result<()> {
+        anyhow::ensure!(self.selected.is_some(), "请先连接手机");
+        self.ensure_work_session_ready(session.as_deref())?;
+        let image_task = matches!(
+            source,
+            PhoneWorkSource::WorkspaceImage | PhoneWorkSource::WorkEditor { image: true }
+        );
+        let model = match source {
+            PhoneWorkSource::WorkEditor { .. } => self.work.selected_model.clone(),
+            PhoneWorkSource::WorkspaceImage => None,
+        };
+        self.with_device(
+            if attachments.is_empty() {
+                "正在把任务交给手机 Amoo…"
+            } else {
+                "正在上传附件并交给手机 Amoo…"
+            },
+            move |adb, device| {
+                let mut bus = amoo::AgentBus::connect(adb, &device)?;
+                let key = match session {
+                    Some(key) => key,
+                    None => bus.create_session()?,
+                };
+                if let Some(model) = model {
+                    bus.set_session_model(&key, &model)?;
+                }
+                let message = if image_task {
+                    amoo_media::image_request(&draft)
+                } else {
+                    draft.clone()
+                };
+                let mut receipt = if attachments.is_empty() {
+                    bus.send(&key, &message)?
+                } else {
+                    amoo_media::send_files(adb, &device, &key, &message, &attachments)?
+                };
+                receipt.text = draft.clone();
+                Ok(Outcome::Work(WorkOutcome::Sent {
+                    source,
+                    receipt,
+                    draft,
+                    attachments,
+                }))
+            },
+        );
         Ok(())
     }
 
@@ -3052,6 +3082,26 @@ fn validate_open_path(root: Option<&std::path::Path>, path: &std::path::Path) ->
 #[cfg(test)]
 mod preview_tests {
     use super::*;
+    #[test]
+    fn wallpaper_image_receipt_preserves_file_editor_draft_and_attachments() {
+        let mut app = Companion::new_for_test();
+        app.fields[F_WORK_PROMPT].set("forest");
+        let attachments = vec![PathBuf::from("reference.jpg")];
+        app.work.attachments = attachments.clone();
+        app.apply_work(WorkOutcome::Sent {
+            source: PhoneWorkSource::WorkspaceImage,
+            receipt: amoo::PendingReply {
+                key: "wallpaper-test".into(),
+                run_id: "image-run".into(),
+                text: "forest".into(),
+            },
+            draft: "forest".into(),
+            attachments: attachments.clone(),
+        });
+        assert_eq!(app.fields[F_WORK_PROMPT].text, "forest");
+        assert_eq!(app.work.attachments, attachments);
+    }
+
     #[test]
     fn spreadsheet_grid_preserves_gaps_results_and_literal_cell_text() {
         let data = serde_json::json!({"sheets":[{"name":"金额汇总","rows":[{"row":"2","cells":["A | B","","249","[链接](https://example.test)"]}]}]});

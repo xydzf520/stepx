@@ -15,9 +15,11 @@ Linux / macOS / Windows · Rust 原生客户端 · 面向 STEPX Neo / PZ261A
 
 面向 STEPX 用户的社区项目，与 STEPX、Amoo、Google 无官方隶属关系。普通 Android 不在本版支持范围；原厂专有能力仍依赖对应固件、权限和账号。
 
-## 下载最新版 · 0.2.184
+## 下载最新版 · 0.2.185
 
-**2026-11-11 发布** · [最新版发布页与校验文件](https://github.com/xydzf520/stepx/releases/latest) · [0.2.60 → 0.2.184 更新合集](docs/RELEASE_0_2_184.md)
+**2026-11-23 源码版本** · [最新版发布页与校验文件](https://github.com/xydzf520/stepx/releases/latest) · [0.2.60 → 0.2.184 更新合集](docs/RELEASE_0_2_184.md)
+
+当前源码版本是 0.2.185，新增电脑端壁纸服务。下面的安装包链接仍指向已发布的 0.2.184。
 
 | 电脑 | 下载 | 使用条件 |
 | --- | --- | --- |

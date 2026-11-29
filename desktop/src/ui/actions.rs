@@ -101,6 +101,29 @@ impl TypedActionView for Companion {
             self.handle_ui_action(action, ctx);
             return;
         }
+        if self.page == Page::Wallpapers && self.wallpapers.viewer.is_some() {
+            match action {
+                Action::Escape => self.wallpapers.viewer = None,
+                Action::MoveHorizontalSelection(direction) => {
+                    self.handle_wallpaper(WallpaperAction::Step(*direction as i32), ctx);
+                }
+                Action::Wallpaper(action) => self.handle_wallpaper(action.clone(), ctx),
+                Action::Page(Page::Connect) => {
+                    self.wallpapers.viewer = None;
+                    self.handle_ui_action(action, ctx);
+                }
+                Action::StudioOpenUrl(_)
+                | Action::MinimizeWindow
+                | Action::MaximizeWindow
+                | Action::CloseWindow => {
+                    self.handle_ui_action(action, ctx);
+                }
+                _ => {}
+            }
+            self.sync_ime(ctx);
+            ctx.notify();
+            return;
+        }
         if self.work.image_viewer.is_some() {
             if matches!(action, Action::Escape) {
                 self.work.image_viewer = None;
@@ -110,6 +133,7 @@ impl TypedActionView for Companion {
             if !matches!(
                 action,
                 Action::Work(_)
+                    | Action::Wallpaper(WallpaperAction::Local(_))
                     | Action::CopyText(..)
                     | Action::StudioOpenUrl(_)
                     | Action::MinimizeWindow
@@ -241,6 +265,12 @@ impl TypedActionView for Companion {
         }
         if let Action::AppStore(action) = action {
             self.handle_app_store_action(action.clone(), ctx);
+            self.sync_ime(ctx);
+            ctx.notify();
+            return;
+        }
+        if let Action::Wallpaper(action) = action {
+            self.handle_wallpaper(action.clone(), ctx);
             self.sync_ime(ctx);
             ctx.notify();
             return;
@@ -1184,6 +1214,7 @@ impl Companion {
                     Page::Phone => Some(F_CONTACT_SEARCH),
                     Page::Files if !self.recent_files_view => Some(F_FILE_SEARCH),
                     Page::AppStore => Some(F_STORE_SEARCH),
+                    Page::Wallpapers => Some(F_WALLPAPER_PROMPT),
                     Page::Apps => Some(F_APP_SEARCH),
                     Page::Amoo => Some(F_AMOO_SEARCH),
                     Page::Work => Some(if self.work.tab == 0 {
@@ -1249,6 +1280,7 @@ impl Companion {
                     Page::Files if self.file_modal.is_some() => &[F_FILE_NAME, F_FILE_SEARCH],
                     Page::Files if !self.recent_files_view => &[F_FILE_SEARCH],
                     Page::AppStore => &[F_STORE_SEARCH],
+                    Page::Wallpapers => &[F_WALLPAPER_PROMPT],
                     Page::Apps => &[F_APP_SEARCH],
                     Page::Calendar | Page::Schedule => &[F_PHONE_SCHEDULE_TITLE, F_CALENDAR_TIME],
                     Page::Alarms => &[F_ALARM_TIME, F_ALARM_LABEL],
@@ -2499,6 +2531,7 @@ impl Companion {
                 Some(F_GLOBAL_SEARCH) => Action::GlobalSearch(SearchAction::Activate),
                 Some(F_HOME_COMMAND) => Action::HomeSubmitCommand,
                 Some(F_AGENT_REQUEST) => Action::Agent(super::agent_workbench::AgentAction::Run),
+                Some(F_WALLPAPER_PROMPT) => Action::Workspace(WorkspaceAction::GenerateWallpaper),
                 Some(F_PRODUCTIVITY_NOTE | F_CAPSULE_PROMPT | F_HOME_AGENT_PROMPT) => return None,
                 Some(F_PAIR_ADDR) | Some(F_PAIR_CODE) => Action::PairCode,
                 Some(F_CONNECT) => Action::Connect,
@@ -2695,7 +2728,7 @@ impl Companion {
             },
             Action::ContextRefresh => match self.page {
                 Page::Search => Action::GlobalSearch(SearchAction::Refresh),
-                Page::About | Page::Settings | Page::Expansion => return None,
+                Page::About | Page::Settings | Page::Expansion | Page::Wallpapers => return None,
                 Page::Home => Action::HomeRefreshAll,
                 Page::Overview if self.selected.is_some() => Action::Summary,
                 Page::Overview | Page::Connect => Action::Refresh,

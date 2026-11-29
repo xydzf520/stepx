@@ -7,6 +7,7 @@
     "scripts/build-amoo-background.sh",
     "scripts/build-android-bridge.sh",
     "scripts/build-companion-app.sh",
+    "scripts/build-wallpaper-app.sh",
     "scripts/build-companion-permissions.sh",
     "scripts/build-native-gui-display-recovery.sh",
     "scripts/build-native-gui-display-snapshot.sh",
@@ -108,6 +109,7 @@
     "docs/SHARE_0_2_180.md",
     "docs/STORAGE_EXPANSION.md",
     "docs/STUDIO_INTEGRATION.md",
+    "docs/WALLPAPERS.md",
     "docs/RELEASE_0_2_181.md",
     "docs/RELEASE_0_2_182.md",
     "docs/RELEASE_0_2_182_CUMULATIVE.md",
@@ -536,9 +538,42 @@
     "desktop/assets/release-notes/0.2.184/sources.json",
     "desktop/assets/release-notes/0.2.184/tools.png",
     "desktop/assets/release-notes/0.2.184/tour.h264",
-    "desktop/assets/release-notes/0.2.184/tour.mp4"
+    "desktop/assets/release-notes/0.2.184/tour.mp4",
+    "desktop/assets/release-notes/0.2.185.json",
+    "desktop/assets/release-notes/0.2.185/agent.png",
+    "desktop/assets/release-notes/0.2.185/capsule.png",
+    "desktop/assets/release-notes/0.2.185/connection.png",
+    "desktop/assets/release-notes/0.2.185/files.png",
+    "desktop/assets/release-notes/0.2.185/home.png",
+    "desktop/assets/release-notes/0.2.185/messages.png",
+    "desktop/assets/release-notes/0.2.185/phone.png",
+    "desktop/assets/release-notes/0.2.185/search.png",
+    "desktop/assets/release-notes/0.2.185/sources.json",
+    "desktop/assets/release-notes/0.2.185/tools.png",
+    "desktop/assets/release-notes/0.2.185/tour.h264",
+    "desktop/assets/release-notes/0.2.185/tour.mp4"
   ],
   "reviewed_media_sha256": {
+    "a00cb54c4d0a84aff2cf2ba5b876012e019000502f55ab340b7feca7b12041dd": {
+      "example": "desktop/assets/wallpapers/ashim.jpg",
+      "review": "Visually reviewed canyon thumbnail derived from Ashim D’Silva’s CC0 photograph in elementary/wallpapers. Source and license recorded in desktop/wallpaper-app/NOTICE.md."
+    },
+    "dd27035cf5e05ec65050e31221c1e3250aae58542262c69bd6b6af6b6bd4ec30": {
+      "example": "desktop/assets/wallpapers/canazei.jpg",
+      "review": "Visually reviewed alpine peaks thumbnail derived from Benjamin Voros’s CC0 photograph in elementary/wallpapers. Source and license recorded in desktop/wallpaper-app/NOTICE.md."
+    },
+    "6570398f6f675a4b981790e900f077c61c7d119fc68b5cb49279234412863265": {
+      "example": "desktop/assets/wallpapers/mr-lee.jpg",
+      "review": "Visually reviewed paper lantern thumbnail derived from mr.lee’s CC0 photograph in elementary/wallpapers. Source and license recorded in desktop/wallpaper-app/NOTICE.md."
+    },
+    "3b80a1fd822a2b7f8b285cd611b0e052b6ae9efd13f95c5e531026a6820441ad": {
+      "example": "desktop/assets/wallpapers/pier.jpg",
+      "review": "Visually reviewed sunset pier thumbnail derived from Paul Carmona’s CC0 photograph in elementary/wallpapers. Source and license recorded in desktop/wallpaper-app/NOTICE.md."
+    },
+    "6b3304b722ab9902d7b8a974c117d4ff53da164801f0ef2c25f3d88af261e6bc": {
+      "example": "desktop/assets/wallpapers/spacex.jpg",
+      "review": "Visually reviewed spacecraft thumbnail derived from SpaceX’s CC0 photograph in elementary/wallpapers. Source and license recorded in desktop/wallpaper-app/NOTICE.md."
+    },
     "04775fef84a54afd8e157c82d9f6be474ba7a815cd715a1bc56bec898e0f2295": {
       "example": "desktop/assets/amoo_desktop_icon.png",
       "review": "Reviewed product artwork, authorized contact QR, official Android guide or isolated demo capture"

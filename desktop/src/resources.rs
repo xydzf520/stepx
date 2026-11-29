@@ -185,6 +185,72 @@ pub fn python_command() -> std::process::Command {
     command
 }
 
+/// Fetch a size-bounded public asset over HTTPS, including HTTPS-only redirects.
+pub(crate) fn fetch_https(url: &str, max_bytes: usize) -> anyhow::Result<Vec<u8>> {
+    use anyhow::{ensure, Context};
+    use std::time::Duration;
+
+    let file = tempfile::NamedTempFile::new()?;
+    let script = r#"import pathlib, sys, urllib.error, urllib.parse, urllib.request
+url = sys.argv[1]
+max_bytes = int(sys.argv[2])
+dest = pathlib.Path(sys.argv[3])
+
+def check_https(u):
+    p = urllib.parse.urlsplit(u)
+    if p.scheme != 'https' or not p.hostname or p.username or p.password:
+        raise ValueError('HTTPS required')
+
+class HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_https(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+check_https(url)
+opener = urllib.request.build_opener(HttpsOnlyRedirect())
+req = urllib.request.Request(
+    url,
+    headers={
+        'User-Agent': 'StepX-Companion',
+        'Cache-Control': 'no-cache',
+    },
+)
+try:
+    with opener.open(req, timeout=12) as resp:
+        data = resp.read(max_bytes + 1)
+except urllib.error.HTTPError as error:
+    sys.exit("HTTP " + str(error.code))
+except (urllib.error.URLError, TimeoutError):
+    sys.exit("network")
+if len(data) > max_bytes:
+    sys.exit("size")
+dest.write_bytes(data)
+"#;
+    let mut cmd = python_command();
+    cmd.args(["-c", script])
+        .arg(url)
+        .arg(max_bytes.to_string())
+        .arg(file.path());
+    let output = crate::adb::run_process(cmd, None, Duration::from_secs(20))
+        .context("无法启动网络下载")?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let diagnostic = stderr.trim();
+        if diagnostic == "size" {
+            anyhow::bail!("下载内容超过大小限制");
+        }
+        if let Some(code) = diagnostic.strip_prefix("HTTP ").and_then(|s| s.parse::<u16>().ok()) {
+            anyhow::bail!("在线来源返回 HTTP {code}，请稍后重试");
+        }
+        anyhow::bail!("连接在线来源失败，请检查网络后重试");
+    }
+    ensure!(
+        file.as_file().metadata()?.len() <= max_bytes as u64,
+        "下载内容超过大小限制"
+    );
+    Ok(std::fs::read(file.path())?)
+}
+
 /// Background utilities must not create console windows on Windows.
 pub fn quiet_command(command: &mut std::process::Command) {
     #[cfg(windows)]

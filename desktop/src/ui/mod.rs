@@ -109,6 +109,8 @@ mod widgets;
 mod window_memory_check;
 mod work_state;
 mod weather_state;
+mod wallpaper_state;
+use wallpaper_state::WallpaperAction;
 mod workspace_state;
 pub(crate) use auto_sync::*;
 pub mod notification_center_state;
@@ -206,7 +208,8 @@ const F_GLOBAL_SEARCH: usize = 42;
 const F_CAPSULE_PROMPT: usize = 43;
 const F_HOME_AGENT_PROMPT: usize = 44;
 const F_AGENT_REQUEST: usize = 45;
-const FIELD_COUNT: usize = 46;
+const F_WALLPAPER_PROMPT: usize = 46;
+const FIELD_COUNT: usize = 47;
 
 const FILES_PER_PAGE: usize = 100;
 
@@ -239,6 +242,7 @@ impl facloud_ui::assets::AssetProvider for DesktopAssets {
                 "../../assets/qr_group.png"
             ))),
             _ => stepx_companion::release_notes::image_asset(path).or_else(|| stepx_companion::connection_guide::image_asset(path)).or_else(|| icons::asset(path))
+                .or_else(|| stepx_companion::wallpapers::CATALOG.iter().find(|entry| entry.id == path).map(|entry| entry.thumbnail))
                 .map(std::borrow::Cow::Borrowed)
                 .ok_or_else(|| anyhow::anyhow!("找不到内置资源：{path}")),
         }
@@ -444,6 +448,7 @@ pub(crate) enum Page {
     Phone,
     Files,
     AppStore,
+    Wallpapers,
     Apps,
     Tools,
     Connect,
@@ -472,6 +477,7 @@ impl Page {
             Self::Phone => "电话",
             Self::Files => "文件",
             Self::AppStore => "应用商店",
+            Self::Wallpapers => "在线壁纸",
             Self::Apps => "应用",
             Self::Tools => "小工具",
             Self::Connect => "设备与同步",
@@ -499,6 +505,7 @@ impl Page {
             Self::Phone => "☎",
             Self::Files => "▤",
             Self::AppStore => "🛍",
+            Self::Wallpapers => "🖼",
             Self::Apps => "⊞",
             Self::Tools => "⊟",
             Self::Connect => "⇄",
@@ -525,6 +532,7 @@ impl Page {
                 | Self::Studio
                 | Self::Expansion
                 | Self::AppStore
+                | Self::Wallpapers
         )
     }
 
@@ -563,8 +571,9 @@ impl Page {
             "files" => Self::Files,
             "expansion" => Self::Expansion,
             "app-store" | "store" | "appstore" => Self::AppStore,
+            "wallpapers" => Self::Wallpapers,
             "apps" => Self::Apps,
-            "tools" | "toolbox" | "weather" | "forecast" | "commute" => Self::Tools,
+            "tools" | "toolbox" | "weather" | "forecast" | "commute" | "wallpaper" => Self::Tools,
             "account" => Self::Account,
             "about" => Self::About,
             "settings" => Self::Settings,
@@ -578,6 +587,7 @@ impl Page {
 #[allow(dead_code)]
 pub(crate) enum ToolPage {
     Weather,
+    Wallpaper,
     Updates,
     Storage,
     Google,
@@ -595,8 +605,9 @@ pub(crate) enum ToolPage {
 }
 #[allow(dead_code)]
 impl ToolPage {
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
         Self::Weather,
+        Self::Wallpaper,
         Self::Updates,
         Self::Storage,
         Self::Google,
@@ -615,6 +626,7 @@ impl ToolPage {
     fn title(self) -> &'static str {
         match self {
             Self::Weather => "实时天气与出行",
+            Self::Wallpaper => "壁纸",
             Self::Updates => "手机系统更新",
             Self::Storage => "释放空间",
             Self::Google => "Google Play",
@@ -634,6 +646,7 @@ impl ToolPage {
     fn description(self) -> &'static str {
         match self {
             Self::Weather => "查看实时气温、24小时逐时趋势与未来5日预报；点击任意天气时段即可将天气带入 Amoo 对话、日程提醒或手机背屏。",
+            Self::Wallpaper => "选择原创时辰或公共领域图片，设为手机桌面、锁屏，或启用随时间变化的动态壁纸。",
             Self::Updates => "查询手机 OTA、测试渠道和安装条件。",
             Self::Storage => "清理缓存、重复文件，压缩文档并在需要时还原。",
             Self::Google => "检测 Google 服务，安装适配套件或打开 Play 商店。",
@@ -666,6 +679,7 @@ impl ToolPage {
     fn from_arg(value: &str) -> Option<Self> {
         match value {
             "weather" | "forecast" | "commute" => Some(Self::Weather),
+            "wallpaper" | "live-wallpaper" => Some(Self::Wallpaper),
             "updates" => Some(Self::Updates),
             "storage" => Some(Self::Storage),
             "google" => Some(Self::Google),
@@ -736,6 +750,7 @@ pub(crate) enum Action {
     // Navigation & appearance & window
     Page(Page),
     AppStore(AppStoreAction),
+    Wallpaper(WallpaperAction),
     Push(PushAction),
     NotificationCenter(NotificationCenterAction),
     AutoSync(AutoSyncAction),
@@ -977,6 +992,11 @@ pub(crate) enum Action {
     CancelUtility,
     InspectServices,
     OpenInputSettings,
+    WallpaperSelect(String),
+    WallpaperTarget(u8),
+    WallpaperApply,
+    WallpaperApplyLive,
+    WallpaperOpenSettings,
     GoogleSuiteInstall,
     GoogleSuiteInspect,
     GoogleSuiteMaintain,
@@ -1417,6 +1437,10 @@ fn default_demo_contacts() -> Vec<ContactEntry> {
 
 struct Companion {
     file_dialog: file_dialog_state::FileDialogState,
+    wallpapers: wallpaper_state::Browser,
+    wallpaper_photo: Option<wallpaper_state::SelectedPhoto>,
+    wallpaper_job: std::sync::Weak<()>,
+    sidebar_scroll: ClippedScrollStateHandle,
     search: SearchState,
     recent_files: RecentFilesState,
     header_actions_open: bool,
@@ -1589,6 +1613,9 @@ struct Companion {
     neo_status: stepx_companion::neo_agent::NeoStatus,
     neo_enable_ime: bool,
     system_services: Vec<SystemServiceInfo>,
+    wallpaper_id: String,
+    wallpaper_target: u8,
+    wallpaper_preview_rev: u64,
     fcitx5_active: bool,
     input_method: stepx_companion::input_method::Status,
     deep_amoo_granted: bool,
@@ -1805,7 +1832,7 @@ impl Companion {
             .or_else(|| {
                 page_arg
                     .as_deref()
-                    .filter(|p| matches!(*p, "weather" | "forecast" | "commute"))
+                    .filter(|p| matches!(*p, "weather" | "forecast" | "commute" | "wallpaper"))
                     .and_then(ToolPage::from_arg)
             });
         let page = page_arg.as_deref().map(Page::from_arg).unwrap_or(
@@ -1847,6 +1874,10 @@ impl Companion {
             search: SearchState::default(),
             recent_files: RecentFilesState::default(),
             file_dialog: file_dialog_state::FileDialogState::default(),
+            wallpapers: Default::default(),
+            wallpaper_photo: None,
+            wallpaper_job: Default::default(),
+            sidebar_scroll: Default::default(),
             header_actions_open: false,
             font,
             mono_font,
@@ -2073,6 +2104,9 @@ impl Companion {
             } else {
                 Vec::new()
             },
+            wallpaper_id: "now".into(),
+            wallpaper_target: 3,
+            wallpaper_preview_rev: 0,
             fcitx5_active: demo_mode,
             input_method: Default::default(),
             deep_amoo_granted: demo_mode,
@@ -2836,6 +2870,7 @@ impl Companion {
 
     fn tick(&mut self, ctx: &mut ViewContext<Self>) {
         self.poll_file_dialog(ctx);
+        self.auto_load_wallpaper_feed(ctx);
         self.poll_storage_maintenance(ctx);
         self.poll_search(ctx);
         self.tick_capsule_fulfillment(ctx);
@@ -3097,6 +3132,13 @@ impl Companion {
         {
             self.loading_frame = 1;
             ctx.notify();
+        }
+        if self.page == Page::Tools && self.tool_page == Some(ToolPage::Wallpaper) {
+            let rev = stepx_companion::wallpaper::preview_revision();
+            if rev != self.wallpaper_preview_rev {
+                self.wallpaper_preview_rev = rev;
+                ctx.notify();
+            }
         }
         while let Ok(result) = self.receiver.try_recv() {
             let completed_page = self.job_page;
@@ -3983,6 +4025,7 @@ impl View for Companion {
                     | Page::Schedule
                     | Page::Alarms
                     | Page::Gallery
+                    | Page::Wallpapers
             ) {
                 self.scrollable(self.scroll.clone(), self.page_content())
             } else if self.page.fills_height() {
@@ -4083,7 +4126,7 @@ impl View for Companion {
                 .with_child(adb_onboarding::Inert(tree).finish())
                 .with_child(self.adb_guide_modal(step))
                 .finish()
-        } else if let Some(viewer) = self.amoo_image_viewer() {
+        } else if let Some(viewer) = self.wallpaper_lightbox().or_else(|| self.amoo_image_viewer()) {
             has_image_viewer = true;
             Stack::new()
                 .with_child(adb_onboarding::Inert(tree).finish())

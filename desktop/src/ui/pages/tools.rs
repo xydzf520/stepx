@@ -3,7 +3,7 @@ use super::super::{
     widgets::*, Action, Companion, Page, ToolOperation, ToolPage, F_OV_TEXT,
     F_PHONE_SCHEDULE_TITLE,
 };
-use facloud_ui::{elements::*, fonts::Weight};
+use facloud_ui::{assets::asset_cache::AssetSource, elements::*, fonts::Weight};
 use stepx_companion::{storage::format_bytes, toolbox::FileInfo};
 
 impl Companion {
@@ -427,6 +427,7 @@ impl Companion {
             return vec![self.disabled_button("正在处理…")];
         }
         match self.tool_page {
+            Some(ToolPage::Wallpaper) => vec![],
             Some(ToolPage::Weather) => {
                 let mut actions = vec![self.button_icon(
                     "weather-hdr-refresh",
@@ -735,6 +736,12 @@ impl Companion {
                     self.weather_snapshot.condition
                 ),
             ),
+            ToolPage::Wallpaper => (
+                "🖼",
+                stepx_companion::wallpaper::item(&self.wallpaper_id)
+                    .map(|item| item.title.to_string())
+                    .unwrap_or_else(|| "选择壁纸".into()),
+            ),
             ToolPage::Device => ("◈", "读取手机状态".into()),
             ToolPage::Updates => ("↻", self.updates.title().to_owned()),
         };
@@ -935,6 +942,7 @@ impl Companion {
                 }
             }
             Some(ToolPage::Weather) => parts.push(self.weather_tool_page()),
+            Some(ToolPage::Wallpaper) => parts.push(self.wallpaper_tool_page()),
             Some(ToolPage::Updates) => parts.push(self.updates_tool_page()),
             Some(ToolPage::Companion) => parts.push(self.companion_tool_page()),
             Some(ToolPage::Neo) => parts.push(self.neo_tool_page()),
@@ -1044,6 +1052,145 @@ impl Companion {
             }
         }
         self.vstack(S4, parts)
+    }
+
+    fn wallpaper_tool_page(&self) -> El {
+        stepx_companion::wallpaper::start_previews();
+        let p = self.p();
+        let selected = stepx_companion::wallpaper::item(&self.wallpaper_id);
+        let live = selected
+            .is_some_and(|item| item.kind == stepx_companion::wallpaper::WallpaperKind::Live);
+        let apply_label = if live { "启用动态" } else { "设到手机" };
+        let apply = if self.busy || self.selected.is_none() {
+            self.disabled_button(apply_label)
+        } else {
+            self.button(
+                "wallpaper-apply-main",
+                apply_label,
+                if live {
+                    Action::WallpaperApplyLive
+                } else {
+                    Action::WallpaperApply
+                },
+                Btn::Primary,
+            )
+        };
+        let settings = if self.busy || self.selected.is_none() {
+            self.disabled_button("系统壁纸")
+        } else {
+            self.button(
+                "wallpaper-open-settings",
+                "系统壁纸",
+                Action::WallpaperOpenSettings,
+                Btn::Secondary,
+            )
+        };
+        let mut detail = vec![
+            self.heading(selected.map(|item| item.title).unwrap_or("壁纸")),
+            self.text(
+                selected
+                    .map(|item| format!("{} · {}", item.license, item.detail))
+                    .unwrap_or_else(|| "选择一张壁纸".into()),
+                BODY,
+                p.text2,
+            ),
+            self.segmented(
+                "wallpaper-target",
+                [("桌面", 1u8), ("锁屏", 2), ("桌面与锁屏", 3)]
+                    .into_iter()
+                    .map(|(label, which)| {
+                        (
+                            label.to_string(),
+                            self.wallpaper_target == which,
+                            Action::WallpaperTarget(which),
+                        )
+                    })
+                    .collect(),
+            ),
+            self.hstack(S2, vec![apply, settings]),
+            self.text(
+                "预览是手机竖屏比例。设到手机会写入当前选择；动态壁纸需在手机上确认，只作用于桌面。",
+                CAPTION,
+                p.text3,
+            ),
+        ];
+        let preview_error = stepx_companion::wallpaper::preview_error();
+        if !preview_error.is_empty() {
+            detail.push(self.text(preview_error, CAPTION, p.danger));
+        }
+        let mut parts = vec![self.panel(vec![self.hstack(
+            S4,
+            vec![
+                self.wallpaper_preview(&self.wallpaper_id, 460., true),
+                self.vstack(S3, detail),
+            ],
+        )])];
+        for section in ["时辰", "公共领域"] {
+            let items: Vec<_> = stepx_companion::wallpaper::catalog()
+                .iter()
+                .filter(|item| item.section == section)
+                .collect();
+            let mut rows = vec![self.heading(section)];
+            for chunk in items.chunks(5) {
+                let cards: Vec<El> = chunk
+                    .iter()
+                    .map(|item| self.wallpaper_tool_card(item))
+                    .collect();
+                rows.push(self.hstack(S3, cards));
+            }
+            parts.push(self.panel(rows));
+        }
+        self.vstack(S4, parts)
+    }
+
+    fn wallpaper_tool_card(&self, item: &stepx_companion::wallpaper::WallpaperItem) -> El {
+        let p = self.p();
+        let selected = self.wallpaper_id == item.id;
+        self.hover_panel_interactive(
+            format!("wallpaper-card-{}", item.id),
+            self.vstack(
+                S2,
+                vec![
+                    self.wallpaper_preview(item.id, 168., selected),
+                    self.heading(item.title),
+                    self.line(item.license, CAPTION, p.text3),
+                ],
+            ),
+            Some(Action::WallpaperSelect(item.id.to_string())),
+            Some(Action::WallpaperSelect(item.id.to_string())),
+            None,
+        )
+    }
+
+    fn wallpaper_preview(&self, id: &str, height: f32, selected: bool) -> El {
+        let p = self.p();
+        let width = (height * 9. / 16.).max(72.);
+        let inner = if let Some(path) = stepx_companion::wallpaper::cached_preview(id) {
+            Image::new(
+                AssetSource::LocalFile {
+                    path: path.to_string_lossy().into_owned(),
+                },
+                CacheOption::BySize,
+            )
+            .cover()
+            .finish()
+        } else {
+            Align::new(self.line("预览生成中", CAPTION, p.text3)).finish()
+        };
+        ConstrainedBox::new(
+            Container::new(inner)
+                .with_background_color(p.surface)
+                .with_border(
+                    Border::all(if selected { 2. } else { 1. })
+                        .with_border_color(if selected { p.text } else { p.border }),
+                )
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(R_CONTROL)))
+                .finish(),
+        )
+        .with_min_width(width)
+        .with_max_width(width)
+        .with_height(height)
+        .finish()
     }
 
     fn updates_tool_page(&self) -> El {
@@ -4724,7 +4871,9 @@ mod tests {
     fn weather_tool_page_metadata_and_render_smoke() {
         use super::{tool_card_blurb, ToolPage};
 
-        assert_eq!(ToolPage::ALL.len(), 15);
+        assert_eq!(ToolPage::ALL.len(), 16);
+        assert_eq!(ToolPage::from_arg("wallpaper"), Some(ToolPage::Wallpaper));
+        assert_eq!(ToolPage::Wallpaper.title(), "壁纸");
         assert!(ToolPage::ALL.contains(&ToolPage::Weather));
         assert_eq!(ToolPage::Weather.title(), "实时天气与出行");
         assert_eq!(ToolPage::Weather.category(), 3);
@@ -4746,6 +4895,14 @@ mod tests {
         assert_eq!(app.tools_actions().len(), 1, "weather context needs a real snapshot");
         app.weather_snapshot.from_live_api = true;
         assert_eq!(app.tools_actions().len(), 2);
+
+        assert_eq!(tool_card_blurb(ToolPage::Wallpaper), "静态壁纸与时辰动态壁纸");
+        app.tool_page = Some(ToolPage::Wallpaper);
+        app.wallpaper_id = "dawn".into();
+        app.wallpaper_target = 3;
+        let _ = app.wallpaper_tool_page();
+        let _ = app.tools_page();
+        assert!(app.tools_actions().is_empty());
     }
 
     #[test]
@@ -4947,6 +5104,7 @@ fn evaluate_google_store_login(
 fn tool_card_blurb(tool: ToolPage) -> &'static str {
     match tool {
         ToolPage::Weather => "实时天气、逐时预报与出行带入",
+        ToolPage::Wallpaper => "静态壁纸与时辰动态壁纸",
         ToolPage::Updates => "OTA 更新与安装条件",
         ToolPage::Storage => "清理缓存与重复文件",
         ToolPage::Google => "Google 服务与 Play 商店",

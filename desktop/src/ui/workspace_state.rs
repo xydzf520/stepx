@@ -10,6 +10,7 @@ use stepx_companion::amoo_workspace::{
 #[derive(Clone, Debug)]
 pub(super) enum WorkspaceAction {
     New,
+    GenerateWallpaper,
     History,
     Select(String),
     Delete(String),
@@ -527,6 +528,30 @@ impl Companion {
             A::New => {
                 self.workspace_switch_new()?;
                 self.focus_field(F_AMOO, ctx);
+            }
+            A::GenerateWallpaper => {
+                let subject = self.fields[F_WALLPAPER_PROMPT].text.trim();
+                anyhow::ensure!(!subject.is_empty(), "请先描述希望生成的壁纸");
+                anyhow::ensure!(subject.chars().count() <= 4000, "请将壁纸描述控制在 4000 字以内");
+                anyhow::ensure!(self.selected.is_some(), "请先连接使用 Amoo 的手机");
+                anyhow::ensure!(!self.workspace_busy(), "请等待当前 Amoo 任务完成后生成壁纸");
+                let size = self.cached_device_metrics().screen_size;
+                let layout = size.split_once(['×', 'x']).and_then(|(w, h)| {
+                    let width = w.trim().parse::<u32>().ok()?;
+                    let height = h.trim().parse::<u32>().ok()?;
+                    (width > 0 && height > 0).then(|| format!("使用 {width} × {height} 的画幅比例"))
+                }).unwrap_or_else(|| "使用竖屏构图".into());
+                let prompt = format!("请生成一张全屏手机壁纸，{layout}，保持主体居中，上下留出适量空间。画面要求：{subject}");
+                // Save even a template-shaped draft before starting the separate image task.
+                self.workspace_capture_draft();
+                self.workspace_prepare_session_switch();
+                self.workspace.active = None;
+                self.workspace_restore();
+                self.handle_action(&Action::Page(Page::Amoo), ctx);
+                self.workspace.sub_view = 0;
+                self.fields[F_AMOO].set(&prompt);
+                let route = stepx_companion::amoo_route::forced_route(Intent::Image, &prompt);
+                self.workspace_submit_route(prompt, Vec::new(), route, Some(ctx))?;
             }
             A::Delete(id) => {
                 if let Some(key) = id.strip_prefix("phone:") {
@@ -1753,6 +1778,16 @@ impl Companion {
                 .map(|s| s.executor),
         };
         let decision = stepx_companion::amoo_route::route_intent(&text, &files, &route_ctx);
+        self.workspace_submit_route(text, files, decision, ctx)
+    }
+
+    fn workspace_submit_route(
+        &mut self,
+        text: String,
+        files: Vec<PathBuf>,
+        decision: stepx_companion::amoo_route::RouteDecision,
+        ctx: Option<&mut ViewContext<Self>>,
+    ) -> Result<()> {
         self.workspace_ensure_task();
         if let Some(task) = self.workspace_task_mut() {
             task.apply_route(&decision);
@@ -2263,11 +2298,17 @@ impl Companion {
                 });
                 self.fields[F_AMOO].set(&original);
                 if executor == Executor::Image {
-                    self.work.mode = 2;
-                    self.work.attachments = task.submitted_files;
-                    self.fields[F_WORK_PROMPT].set(&original);
-                    if let Some(ctx) = ctx {
-                        self.handle_work_action(&WorkAction::Send, ctx);
+                    if ctx.is_some() {
+                        let result = self.send_phone_work(
+                            task.session,
+                            original,
+                            task.submitted_files,
+                            super::work_state::PhoneWorkSource::WorkspaceImage,
+                        );
+                        if let Err(error) = result {
+                            self.status = format!("{error:#}");
+                            self.error = true;
+                        }
                     }
                     if self.busy && is_active_task {
                         self.fields[F_AMOO].clear();

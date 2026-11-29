@@ -2599,6 +2599,64 @@ impl Companion {
                     },
                 );
             }
+            Action::WallpaperSelect(id) => {
+                match stepx_companion::wallpaper::item(id) {
+                    Some(item) => {
+                        self.wallpaper_id = item.id.to_string();
+                        self.error = false;
+                        self.status = format!("已选择{}", item.title);
+                    }
+                    None => {
+                        self.error = true;
+                        self.status = "没有这项壁纸".into();
+                    }
+                }
+            }
+            Action::WallpaperTarget(which) => {
+                if let Some(name) = stepx_companion::wallpaper::target_name(*which) {
+                    self.wallpaper_target = *which;
+                    self.error = false;
+                    self.status = format!("壁纸目标：{name}");
+                }
+            }
+            Action::WallpaperApply => {
+                if self.selected.is_none() {
+                    self.status = "连接手机后才能设置壁纸".into();
+                    self.error = true;
+                    return;
+                }
+                let id = self.wallpaper_id.clone();
+                let which = self.wallpaper_target;
+                self.with_device("正在设置壁纸…", move |adb, device| {
+                    Ok(Outcome::Notice(stepx_companion::wallpaper::apply(
+                        adb, &device, &id, which,
+                    )?))
+                });
+            }
+            Action::WallpaperApplyLive => {
+                if self.selected.is_none() {
+                    self.status = "连接手机后才能启用动态壁纸".into();
+                    self.error = true;
+                    return;
+                }
+                self.with_device("正在打开动态壁纸确认…", |adb, device| {
+                    Ok(Outcome::Notice(stepx_companion::wallpaper::enable_live(
+                        adb, &device,
+                    )?))
+                });
+            }
+            Action::WallpaperOpenSettings => {
+                if self.selected.is_none() {
+                    self.status = "连接手机后才能打开壁纸设置".into();
+                    self.error = true;
+                    return;
+                }
+                self.with_device("正在打开壁纸设置…", |adb, device| {
+                    Ok(Outcome::Notice(
+                        stepx_companion::wallpaper::open_system_settings(adb, &device)?,
+                    ))
+                });
+            }
             Action::OpenInputSettings => {
                 self.with_device("正在打开手机输入法设置…", |adb, d| {
                     d.verify(adb)?;

@@ -22,6 +22,7 @@ mod studio;
 mod studio_lab;
 mod tools;
 mod work;
+mod wallpapers;
 mod work_rich_text;
 mod workspace;
 pub(super) use work_rich_text::markdown_images;
@@ -241,6 +242,11 @@ impl Companion {
                     super::Action::Work(super::WorkAction::OpenPreview(url.into())),
                     Btn::Ghost,
                 ));
+                if is_image {
+                    if let Some(path) = self.work.image_previews.get(url).filter(|path| cached_is_file(path)) {
+                        actions.push(self.wallpaper_preview_button(format!("attachment-wallpaper-{url}"), path));
+                    }
+                }
             } else if !is_image && !url.starts_with("http://127.0.0.1:") {
                 actions.push(self.button(
                     format!("attachment-open-{url}"),
@@ -335,6 +341,7 @@ impl Companion {
             ));
         }
         toolbar.extend([
+            self.wallpaper_preview_button("image-viewer-wallpaper", display_path),
             self.button_icon(
                 "image-viewer-zoom-in",
                 "放大",
@@ -502,6 +509,7 @@ impl Companion {
             },
             Page::Files => self.files_page(),
             Page::AppStore => self.app_store_page(),
+            Page::Wallpapers => self.wallpaper_page(),
             Page::Apps => self.apps_page(),
             Page::Tools => self.tools_page(),
             Page::Connect => self.connect_page(),
@@ -512,6 +520,10 @@ impl Companion {
     pub(super) fn page_actions(&self) -> Vec<El> {
         let mut actions = match self.page {
             Page::Search | Page::About | Page::Settings => Vec::new(),
+            Page::Wallpapers => vec![self.button(
+                "wallpaper-open-phone", "在手机打开",
+                super::Action::Wallpaper(super::WallpaperAction::Home), Btn::Secondary,
+            )],
             Page::Home => self.home_actions(),
             Page::Overview => self.overview_actions(),
             Page::Expansion => self.expansion_actions(),

@@ -1832,6 +1832,7 @@ impl Companion {
                     Action::Work(WorkAction::OpenPreview(path_str)),
                     Btn::Primary,
                 ),
+                self.wallpaper_preview_button(format!("workspace-output-wallpaper-{i}"), &o.path),
                 self.ws_button(
                     &format!("output-open-local-{i}"),
                     "打开",

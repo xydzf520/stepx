@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 pub const MANIFEST_PATH: &str = "community/group-qr.json";
@@ -163,63 +162,12 @@ fn sync_from(
     })
 }
 
-fn download(url: &str, max_bytes: usize) -> Result<Vec<u8>> {
-    let file = tempfile::NamedTempFile::new()?;
-    let script = r#"import pathlib, sys, urllib.parse, urllib.request
-url = sys.argv[1]
-max_bytes = int(sys.argv[2])
-dest = pathlib.Path(sys.argv[3])
-
-def check_https(u):
-    p = urllib.parse.urlsplit(u)
-    if p.scheme != 'https' or not p.hostname or p.username or p.password:
-        raise ValueError('HTTPS required')
-
-class HttpsOnlyRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        check_https(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-check_https(url)
-opener = urllib.request.build_opener(HttpsOnlyRedirect())
-req = urllib.request.Request(
-    url,
-    headers={
-        'User-Agent': 'StepX-Companion',
-        'Cache-Control': 'no-cache',
-    },
-)
-with opener.open(req, timeout=12) as resp:
-    data = resp.read(max_bytes + 1)
-if len(data) > max_bytes:
-    raise ValueError('response too large')
-dest.write_bytes(data)
-"#;
-    let mut cmd = crate::resources::python_command();
-    cmd.args(["-c", script])
-        .arg(url)
-        .arg(max_bytes.to_string())
-        .arg(file.path());
-    let output = crate::adb::run_process(cmd, None, Duration::from_secs(20))
-        .context("无法启动群码下载")?;
-    ensure!(
-        output.status.success(),
-        "群码来源暂不可用（{}）",
-        output.status
-    );
-    ensure!(
-        file.as_file().metadata()?.len() <= max_bytes as u64,
-        "群码下载内容过大"
-    );
-    Ok(std::fs::read(file.path())?)
-}
-
 /// Runs only on the background worker. A failed source never changes the cache.
 pub fn sync(dir: &Path, now_ms: i64) -> Result<CachedQr> {
     let mut errors = Vec::new();
     for source in SOURCES {
         match sync_from(dir, now_ms, |path, limit| {
-            download(&format!("{source}{path}"), limit)
+            crate::resources::fetch_https(&format!("{source}{path}"), limit)
         }) {
             Ok(qr) => return Ok(qr),
             Err(error) => errors.push(error.to_string()),

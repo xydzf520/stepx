@@ -1156,7 +1156,7 @@ impl Companion {
                             self.page == Page::Tools,
                             SidebarBadge::None,
                         ),
-                        self.nav_group_title("服务", false),
+                        self.nav_group_title("在线", false),
                         self.nav_item_with_match(
                             "app-store",
                             UiIcon::Download,
@@ -1164,6 +1164,14 @@ impl Companion {
                             Page::AppStore,
                             self.page == Page::AppStore,
                             store_badge,
+                        ),
+                        self.nav_item_with_match(
+                            "wallpapers",
+                            UiIcon::Image,
+                            "在线壁纸",
+                            Page::Wallpapers,
+                            self.page == Page::Wallpapers,
+                            SidebarBadge::None,
                         ),
                     ])
                     .finish(),
@@ -1178,7 +1186,7 @@ impl Companion {
                         .with_main_axis_size(MainAxisSize::Max)
                         .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
                         .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-                        .with_child(top_group)
+                        .with_child(Expanded::new(1., self.pane_scroll(self.sidebar_scroll.clone(), top_group)).finish())
                         .with_child(self.nav_item_with_match(
                             "sidebar-settings",
                             UiIcon::Settings,

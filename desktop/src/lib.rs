@@ -111,6 +111,10 @@ pub mod doctor_harness;
 pub mod material_inbox;
 pub mod meeting_brief;
 pub mod weather;
+pub mod wallpapers;
+pub mod wallpaper_feed;
+
+pub mod wallpaper;
 
 pub mod search;
 

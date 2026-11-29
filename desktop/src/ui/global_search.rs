@@ -358,6 +358,7 @@ impl Companion {
             (Page::Work, "工作文件 电脑 工作区"),
             (Page::Apps, "应用 已安装 app"),
             (Page::AppStore, "应用商店 下载 安装 更新"),
+            (Page::Wallpapers, "在线 壁纸 桌面 锁屏 动态 照片 Amoo 生图"),
             (Page::Tools, "功能 小工具 剪贴板 投屏 天气"),
             (Page::Settings, "设置 主题 提醒 弹窗 模型 账号 隐私 快捷键"),
         ] {

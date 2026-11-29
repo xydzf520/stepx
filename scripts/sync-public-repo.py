@@ -33,6 +33,7 @@ ALLOWLIST_DIRS: Tuple[str, ...] = (
     "desktop/assets",
     "desktop/android-bridge",
     "desktop/amoo-background",
+    "desktop/wallpaper-app",
     "desktop/companion-app/src",
     "desktop/companion-app/res",
     "desktop/companion-app/tests",
