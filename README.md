@@ -9,24 +9,26 @@
 
 Linux / macOS / Windows · Rust 原生客户端 · 面向 STEPX Neo / PZ261A
 
-[下载安装](https://github.com/xydzf520/stepx/releases/latest) · [快速开始](docs/GETTING_STARTED.md) · [更新合集](docs/RELEASE_0_2_184.md) · [反馈问题](https://github.com/xydzf520/stepx/issues)
+[下载安装](https://github.com/xydzf520/stepx/releases/latest) · [快速开始](docs/GETTING_STARTED.md) · [本版更新](docs/releases/0.2.186/release.md) · [反馈问题](https://github.com/xydzf520/stepx/issues)
 
 </div>
 
 面向 STEPX 用户的社区项目，与 STEPX、Amoo、Google 无官方隶属关系。普通 Android 不在本版支持范围；原厂专有能力仍依赖对应固件、权限和账号。
 
-## 下载最新版 · 0.2.185
+## 下载最新版 · 0.2.186
 
-**2026-11-23 源码版本** · [最新版发布页与校验文件](https://github.com/xydzf520/stepx/releases/latest) · [0.2.60 → 0.2.184 更新合集](docs/RELEASE_0_2_184.md)
+在电脑上选一张喜欢的壁纸，发到手机调好取景，再决定用作主屏还是锁屏。「小工具 → Google Play」可以分别检查三个组件，并在手机上实际打开原生商店，验证能否停留在前台。
 
-当前源码版本是 0.2.185，新增电脑端壁纸服务。下面的安装包链接仍指向已发布的 0.2.184。
+[0.2.184 → 0.2.186 更新说明](docs/releases/0.2.186/release.md) · [41 秒中文更新视频](https://github.com/xydzf520/stepx/releases/download/v0.2.186/StepX-Companion-0.2.186-update.mp4) · [下载文件与 SHA-256](https://github.com/xydzf520/stepx/releases/tag/v0.2.186) · [本版构建源码](https://github.com/xydzf520/stepx/tree/v0.2.186) · [以往更新合集](docs/RELEASE_0_2_184.md)
+
+本版提供常规 Android 安装与启动检测。手机伴侣包含壁纸功能。系统级权限维护和特殊 OTA 工具不随此发行包提供。
 
 | 电脑 | 下载 | 使用条件 |
 | --- | --- | --- |
-| Windows x64 | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.184/StepX-Companion-0.2.184-windows-x86_64.zip) | 完整解压运行；必要时安装手机 USB 驱动 |
-| macOS Apple Silicon | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.184/StepX-Companion-0.2.184-macos-arm64.zip) | 适用于 Apple 芯片，macOS 11.0+；未 Apple 公证 |
-| macOS Intel | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.184/StepX-Companion-0.2.184-macos-x86_64.zip) | 适用于 Intel 芯片，macOS 11.0+；未 Apple 公证 |
-| Linux x64 | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.184/StepX-Companion-0.2.184-linux-x86_64.tar.gz) | Ubuntu 24.04 构建基线，glibc 2.39+ |
+| Windows x64 | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.186/StepX-Companion-0.2.186-windows-x86_64.zip) | 完整解压运行；必要时安装手机 USB 驱动 |
+| macOS Apple Silicon | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.186/StepX-Companion-0.2.186-macos-arm64.zip) | 适用于 Apple 芯片，macOS 11.0+；未 Apple 公证 |
+| macOS Intel | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.186/StepX-Companion-0.2.186-macos-x86_64.zip) | 适用于 Intel 芯片，macOS 11.0+；未 Apple 公证 |
+| Linux x64 | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.186/StepX-Companion-0.2.186-linux-x86_64.tar.gz) | Ubuntu 24.04 构建基线，glibc 2.39+ |
 
 包内提供 ADB、scrcpy、Python、Java 与 APK 校验工具，请完整解压。手机高级能力依赖受支持固件及授权，客户端会核验设备与接口。
 
