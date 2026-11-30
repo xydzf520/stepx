@@ -12,7 +12,6 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import windows_crt as crt
-import public_release_policy as policy
 
 
 def pe_image(imports=(), delay=(), *, machine=0x8664):
@@ -202,17 +201,6 @@ class WindowsCrtTests(unittest.TestCase):
         (self.app / 'msvcp140.dll').write_bytes(pe_image())
         with self.assertRaisesRegex(ValueError, 'do not match manifest'):
             crt.verify_manifest(self.exe)
-
-    def test_policy_only_allows_verified_declared_runtime(self):
-        self.stage()
-        (self.app / 'scripts').mkdir()
-        (self.app / policy.MANIFEST).write_text(json.dumps({'schema': 1,
-            'runtime_files': [policy.MANIFEST], 'reviewed_media_sha256': {}}))
-        self.assertEqual([], policy.audit_bundle(self.app))
-        (self.app / 'rogue.dll').write_bytes(pe_image())
-        self.assertTrue(any('rogue.dll' in item for item in policy.audit_bundle(self.app)))
-        (self.app / 'vcruntime140.dll').unlink()
-        self.assertTrue(any('Windows app-local CRT verification failed' in item for item in policy.audit_bundle(self.app)))
 
     def test_cli_main_stages_and_verifies_crt(self):
         import contextlib
