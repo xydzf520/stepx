@@ -41,15 +41,31 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
         use pages::home::HomeModuleAction as HomeAction;
         let selected = label.starts_with("✓ ");
         let category = match action {
-            HomeAction::SetModuleWidth(..) => Some((if selected { UiIcon::Check } else { UiIcon::Maximize }, 0)),
-            HomeAction::SetModuleHeight(..) => Some((if selected { UiIcon::Check } else { UiIcon::Layers }, 1)),
+            HomeAction::SetModuleWidth(..) => Some((
+                if selected {
+                    UiIcon::Check
+                } else {
+                    UiIcon::Maximize
+                },
+                0,
+            )),
+            HomeAction::SetModuleHeight(..) => Some((
+                if selected {
+                    UiIcon::Check
+                } else {
+                    UiIcon::Layers
+                },
+                1,
+            )),
             HomeAction::MoveUp(_) | HomeAction::MoveToTop(_) => Some((UiIcon::ArrowUp, 2)),
             HomeAction::MoveDown(_) | HomeAction::MoveToBottom(_) => Some((UiIcon::ArrowDown, 2)),
             HomeAction::RemoveModule(_) => Some((UiIcon::Minus, 3)),
             HomeAction::SetEditMode(_) => Some((UiIcon::Edit, 4)),
             _ => None,
         };
-        if let Some((icon, group)) = category { return (icon, false, group); }
+        if let Some((icon, group)) = category {
+            return (icon, false, group);
+        }
     }
     if label.starts_with("✓ 立即过期") || label.starts_with("🧹 一键清理") {
         return (UiIcon::Check, false, 0);
@@ -113,7 +129,8 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
     if label.contains("恢复有效提醒") || label.contains("恢复今日闹钟提醒") {
         return (UiIcon::Restore, false, 1);
     }
-    if label.contains("撤销") || label.contains("向左平移") || label.contains("返回上一级") {
+    if label.contains("撤销") || label.contains("向左平移") || label.contains("返回上一级")
+    {
         return (
             UiIcon::ArrowLeft,
             false,
@@ -141,7 +158,11 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
         || label.contains("查看所在对话")
         || label.contains("仅聊天问答")
     {
-        let group = if label.contains("切换至此对话") { 0 } else { 1 };
+        let group = if label.contains("切换至此对话") {
+            0
+        } else {
+            1
+        };
         return (UiIcon::Chat, false, group);
     }
     if label.contains("Amoo") || label.contains("自动识别") || label.contains("智能") {
@@ -160,7 +181,11 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
         return (UiIcon::FileText, false, 2);
     }
     if label.contains("新建文件夹") || label.contains("新建") {
-        let group = if label.contains("在此目录新建") { 2 } else { 0 };
+        let group = if label.contains("在此目录新建") {
+            2
+        } else {
+            0
+        };
         return (UiIcon::Plus, false, group);
     }
     if label.contains("日历")
@@ -169,10 +194,15 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
         || label.contains("克隆日程")
         || label.contains("快速添加：")
     {
-        let group = if label.contains("快速添加：") { 0 } else { 1 };
+        let group = if label.contains("快速添加：") {
+            0
+        } else {
+            1
+        };
         return (UiIcon::Calendar, false, group);
     }
-    if label.contains("闹钟") || label.contains("推迟 10 分钟") || label.contains("时钟应用") {
+    if label.contains("闹钟") || label.contains("推迟 10 分钟") || label.contains("时钟应用")
+    {
         return (UiIcon::Clock, false, 1);
     }
     if label.contains("下载")
@@ -225,13 +255,18 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
         return (UiIcon::Sms, false, 1);
     }
     if label.contains("收藏") || label.contains("默认连接设备") {
-        let group = if label.contains("默认连接设备") { 0 } else { 1 };
+        let group = if label.contains("默认连接设备") {
+            0
+        } else {
+            1
+        };
         return (UiIcon::Star, false, group);
     }
     if label.contains("强行停止") || label.contains("停止") || label.contains("停用") {
         return (UiIcon::Ban, false, 1);
     }
-    if label.contains("查看应用详情与权限") || matches!(action, Some(Action::InspectApp(_))) {
+    if label.contains("查看应用详情与权限") || matches!(action, Some(Action::InspectApp(_)))
+    {
         return (UiIcon::Settings, false, 0);
     }
     if label.contains("设置") || label.contains("详情与权限") {
@@ -261,8 +296,10 @@ fn classify_context_entry(label: &str, action: Option<&Action>) -> (icons::UiIco
     if label.contains("扩容归档") {
         return (UiIcon::Archive, false, 0);
     }
-    if label.contains("手机") || label.contains("连接此设备") || label.contains("连接设备") {
-        let group = if label.contains("发送到手机") || label.contains("发送提醒到手机") {
+    if label.contains("手机") || label.contains("连接此设备") || label.contains("连接设备")
+    {
+        let group = if label.contains("发送到手机") || label.contains("发送提醒到手机")
+        {
             1
         } else {
             0
@@ -312,6 +349,7 @@ pub(super) enum OverviewContextKind {
 
 #[derive(Clone, Debug)]
 pub(super) enum Target {
+    Wallpaper(wallpaper_state::Photo),
     Input(usize),
     Selection,
     File(String),
@@ -882,6 +920,51 @@ impl Companion {
                     Some(Action::CopyText(path_str.clone(), "已复制目录路径".into())),
                 );
             }
+            Target::Wallpaper(photo) => {
+                use wallpaper_state::Quick;
+                let open = |quick| {
+                    Some(Action::Wallpaper(WallpaperAction::Open(
+                        photo.clone(),
+                        quick,
+                    )))
+                };
+                push("预览大图", "", open(Quick::Preview));
+                let key = photo.key();
+                push(
+                    if self.wallpapers.favorites.contains(&key) {
+                        "取消收藏"
+                    } else {
+                        "收藏到我的壁纸"
+                    },
+                    "",
+                    Some(Action::Wallpaper(WallpaperAction::Favorite(key.clone()))),
+                );
+                push("保存原图到电脑…", "", open(Quick::Save));
+                if self.wallpapers.thumbnail_errors.contains_key(&key) {
+                    push(
+                        "重试载入缩略图",
+                        "",
+                        Some(Action::Wallpaper(WallpaperAction::RetryThumbnail(key.clone()))),
+                    );
+                }
+                if self.selected.is_some() {
+                    push("发到手机预览", "", open(Quick::Phone));
+                } else {
+                    push("连接手机…", "", Some(Action::Page(Page::Connect)));
+                }
+                push(
+                    "查看作品来源",
+                    "",
+                    Some(Action::StudioOpenUrl(photo.source().into())),
+                );
+                if let wallpaper_state::Photo::Online(online) = photo {
+                    push(
+                        "查看许可信息",
+                        "",
+                        Some(Action::StudioOpenUrl(online.license_url.clone())),
+                    );
+                }
+            }
             Target::GalleryItem { remote_path, .. } => {
                 push(
                     "全屏沉浸看图",
@@ -1223,10 +1306,7 @@ impl Companion {
                         push(
                             "复制全部对话内容",
                             "",
-                            Some(Action::CopyText(
-                                title.clone(),
-                                "已复制全部对话内容".into(),
-                            )),
+                            Some(Action::CopyText(title.clone(), "已复制全部对话内容".into())),
                         );
                     }
                     push(
@@ -1433,13 +1513,21 @@ impl Companion {
                                 && !m.read
                         }));
                 push(
-                    if is_pinned { "取消置顶" } else { "置顶此对话" },
+                    if is_pinned {
+                        "取消置顶"
+                    } else {
+                        "置顶此对话"
+                    },
                     "",
                     (!addr_key.is_empty())
                         .then(|| Action::Push(PushAction::TogglePinTarget(pin_key))),
                 );
                 push(
-                    if is_unread { "标为已读" } else { "标为未读" },
+                    if is_unread {
+                        "标为已读"
+                    } else {
+                        "标为未读"
+                    },
                     "",
                     (!address.is_empty()).then(|| {
                         Action::Push(PushAction::ToggleThreadRead {
@@ -1631,13 +1719,21 @@ impl Companion {
                     .find(|t| &t.thread_id == thread_id)
                     .is_some_and(|t| t.unread_count > 0);
                 push(
-                    if is_pinned { "取消置顶" } else { "置顶此对话" },
+                    if is_pinned {
+                        "取消置顶"
+                    } else {
+                        "置顶此对话"
+                    },
                     "",
                     (!thread_id.is_empty())
                         .then(|| Action::Push(PushAction::TogglePinTarget(pin_key))),
                 );
                 push(
-                    if is_unread { "标为已读" } else { "标为未读" },
+                    if is_unread {
+                        "标为已读"
+                    } else {
+                        "标为未读"
+                    },
                     "",
                     (!thread_id.is_empty()).then(|| {
                         Action::Push(PushAction::ToggleThreadRead {
@@ -2024,12 +2120,10 @@ impl Companion {
                     },
                     "",
                     Some(if is_suppressed {
-                        let restore_key = if self.reminder_governance.is_key_suppressed(
-                            &sched_key,
-                            None,
-                            None,
-                            now_ms,
-                        ) {
+                        let restore_key = if self
+                            .reminder_governance
+                            .is_key_suppressed(&sched_key, None, None, now_ms)
+                        {
                             sched_key
                         } else {
                             cal_key
@@ -2130,12 +2224,10 @@ impl Companion {
                     },
                     "",
                     Some(if is_suppressed {
-                        let restore_key = if self.reminder_governance.is_key_suppressed(
-                            &cap_key,
-                            None,
-                            None,
-                            now_ms,
-                        ) {
+                        let restore_key = if self
+                            .reminder_governance
+                            .is_key_suppressed(&cap_key, None, None, now_ms)
+                        {
                             cap_key
                         } else {
                             alarm_key
@@ -2610,10 +2702,7 @@ impl Companion {
                         &copy_key,
                         Some(Action::CopyText(
                             summary,
-                            format!(
-                                "已复制 {month:02}月{day:02}日 {} 项日程",
-                                day_events.len()
-                            ),
+                            format!("已复制 {month:02}月{day:02}日 {} 项日程", day_events.len()),
                         )),
                     );
                 }
@@ -2759,7 +2848,11 @@ impl Companion {
                     _ => &[(60, "1小时"), (240, "4小时"), (1440, "24小时")],
                 };
                 for &(mins, label_str) in presets {
-                    let prefix = if cur_ttl_mins == mins { "✓ ⚙" } else { "⚙" };
+                    let prefix = if cur_ttl_mins == mins {
+                        "✓ ⚙"
+                    } else {
+                        "⚙"
+                    };
                     push(
                         &format!(
                             "{prefix} 设「{}」默认过期为 {label_str}",
@@ -2810,52 +2903,123 @@ impl Companion {
             Target::HomeModule(mod_id) => {
                 if self.home_module_edit_mode {
                     for width in pages::home::HomeModuleWidth::ALL {
-                        push(&format!("{}宽度 · {}", if self.home_modules.module_width(*mod_id) == width { "✓ " } else { "" }, width.short_label()), "",
-                            Some(Action::HomeModule(pages::home::HomeModuleAction::SetModuleWidth(*mod_id, width))));
+                        push(
+                            &format!(
+                                "{}宽度 · {}",
+                                if self.home_modules.module_width(*mod_id) == width {
+                                    "✓ "
+                                } else {
+                                    ""
+                                },
+                                width.short_label()
+                            ),
+                            "",
+                            Some(Action::HomeModule(
+                                pages::home::HomeModuleAction::SetModuleWidth(*mod_id, width),
+                            )),
+                        );
                     }
                     for height in pages::home::HomeModuleHeight::ALL {
-                        push(&format!("{}内容 · {}", if self.home_modules.module_height(*mod_id) == height { "✓ " } else { "" }, height.short_label()), "",
-                            Some(Action::HomeModule(pages::home::HomeModuleAction::SetModuleHeight(*mod_id, height))));
+                        push(
+                            &format!(
+                                "{}内容 · {}",
+                                if self.home_modules.module_height(*mod_id) == height {
+                                    "✓ "
+                                } else {
+                                    ""
+                                },
+                                height.short_label()
+                            ),
+                            "",
+                            Some(Action::HomeModule(
+                                pages::home::HomeModuleAction::SetModuleHeight(*mod_id, height),
+                            )),
+                        );
                     }
-                    push("向前移动", "", Some(Action::HomeModule(pages::home::HomeModuleAction::MoveUp(*mod_id))));
-                    push("向后移动", "", Some(Action::HomeModule(pages::home::HomeModuleAction::MoveDown(*mod_id))));
-                    push("移到最前", "", Some(Action::HomeModule(pages::home::HomeModuleAction::MoveToTop(*mod_id))));
-                    push("隐藏模块", "", Some(Action::HomeModule(pages::home::HomeModuleAction::RemoveModule(*mod_id))));
+                    push(
+                        "向前移动",
+                        "",
+                        Some(Action::HomeModule(pages::home::HomeModuleAction::MoveUp(
+                            *mod_id,
+                        ))),
+                    );
+                    push(
+                        "向后移动",
+                        "",
+                        Some(Action::HomeModule(pages::home::HomeModuleAction::MoveDown(
+                            *mod_id,
+                        ))),
+                    );
+                    push(
+                        "移到最前",
+                        "",
+                        Some(Action::HomeModule(
+                            pages::home::HomeModuleAction::MoveToTop(*mod_id),
+                        )),
+                    );
+                    push(
+                        "隐藏模块",
+                        "",
+                        Some(Action::HomeModule(
+                            pages::home::HomeModuleAction::RemoveModule(*mod_id),
+                        )),
+                    );
                 } else {
-                    use pages::home::HomeModuleId as Module;
                     use super::context_state::ContextAction;
                     use super::productivity_state::ProductivityAction;
+                    use pages::home::HomeModuleId as Module;
                     use stepx_companion::context_ledger::Period;
                     // Reuse the visible controls' actions. Opening a menu never
                     // creates a phone event, sends a message, or runs an Agent.
-                    let create_event = || Action::BackScreen(
-                        BackScreenAction::CalendarStartCreateOnDate(
+                    let create_event = || {
+                        Action::BackScreen(BackScreenAction::CalendarStartCreateOnDate(
                             self.back_screen.calendar_year,
                             self.back_screen.calendar_month,
                             self.back_screen.selected_calendar_day,
-                        ),
-                    );
+                        ))
+                    };
                     let shortcuts = match mod_id {
                         Module::RecentFiles => vec![
                             ("查看全部最近文件", Action::FileView(true)),
-                            ("刷新最近文件", Action::RecentFiles(RecentFilesAction::Refresh)),
-                            ("设置文件来源", Action::RecentFiles(RecentFilesAction::Folders)),
+                            (
+                                "刷新最近文件",
+                                Action::RecentFiles(RecentFilesAction::Refresh),
+                            ),
+                            (
+                                "设置文件来源",
+                                Action::RecentFiles(RecentFilesAction::Folders),
+                            ),
                         ],
                         Module::ProductivityHub => vec![
-                            ("查看跟进行动", Action::Productivity(ProductivityAction::Tab(2))),
-                            ("刷新资料与行动", Action::Productivity(ProductivityAction::Refresh)),
+                            (
+                                "查看跟进行动",
+                                Action::Productivity(ProductivityAction::Tab(2)),
+                            ),
+                            (
+                                "刷新资料与行动",
+                                Action::Productivity(ProductivityAction::Refresh),
+                            ),
                         ],
                         Module::LiveCountdown => vec![
-                            ("查看实况胶囊", Action::BackScreen(BackScreenAction::ToggleLiveCapsulePopover)),
+                            (
+                                "查看实况胶囊",
+                                Action::BackScreen(BackScreenAction::ToggleLiveCapsulePopover),
+                            ),
                             ("打开闹钟", Action::Page(Page::Alarms)),
                         ],
                         Module::CalendarPanorama => vec![
                             ("打开完整日历", Action::Page(Page::Calendar)),
                             ("在所选日期新建日程…", create_event()),
-                            ("同步日历", Action::BackScreen(BackScreenAction::SyncCalendarAndSuite)),
+                            (
+                                "同步日历",
+                                Action::BackScreen(BackScreenAction::SyncCalendarAndSuite),
+                            ),
                         ],
                         Module::WeeklyAndAi => vec![
-                            ("查看本周回顾", Action::Context(ContextAction::Period(Period::Week))),
+                            (
+                                "查看本周回顾",
+                                Action::Context(ContextAction::Period(Period::Week)),
+                            ),
                             ("刷新回顾资料", Action::Context(ContextAction::Refresh)),
                         ],
                         Module::WorkModule => vec![
@@ -2872,26 +3036,41 @@ impl Companion {
                         ],
                         Module::PulseAndKpi => vec![
                             ("查看数字健康", Action::OpenTool(Some(ToolPage::Wellbeing))),
-                            ("刷新手机状态", Action::BackScreen(BackScreenAction::InspectStepOsSuite)),
+                            (
+                                "刷新手机状态",
+                                Action::BackScreen(BackScreenAction::InspectStepOsSuite),
+                            ),
                         ],
                         Module::AlarmsAndControl => vec![
                             ("打开全部闹钟", Action::Page(Page::Alarms)),
-                            ("同步闹钟与状态", Action::BackScreen(BackScreenAction::SyncCalendarAndSuite)),
+                            (
+                                "同步闹钟与状态",
+                                Action::BackScreen(BackScreenAction::SyncCalendarAndSuite),
+                            ),
                         ],
                         Module::BackScreenAndHabits => vec![
                             ("打开背屏编辑", Action::Page(Page::BackScreen)),
-                            ("刷新背屏与用机时长", Action::BackScreen(BackScreenAction::InspectStepOsSuite)),
+                            (
+                                "刷新背屏与用机时长",
+                                Action::BackScreen(BackScreenAction::InspectStepOsSuite),
+                            ),
                         ],
                         Module::ToolsSummaryDock => vec![
                             ("打开全部小工具", Action::OpenTool(None)),
-                            ("打开双端剪贴板", Action::OpenTool(Some(ToolPage::Clipboard))),
+                            (
+                                "打开双端剪贴板",
+                                Action::OpenTool(Some(ToolPage::Clipboard)),
+                            ),
                         ],
                         Module::ContinuityWorkspace => vec![
                             ("查看对话与草稿", Action::HomeShowHistory),
                             ("打开我的作品", Action::Page(Page::Studio)),
                         ],
                         Module::ContextLedgerHub => vec![
-                            ("查看今日回顾", Action::Context(ContextAction::Period(Period::Day))),
+                            (
+                                "查看今日回顾",
+                                Action::Context(ContextAction::Period(Period::Day)),
+                            ),
                             ("管理讨论与成果", Action::Context(ContextAction::Manage)),
                             ("刷新讨论与成果", Action::Context(ContextAction::Refresh)),
                         ],
@@ -2901,14 +3080,23 @@ impl Companion {
                             ("打开工作文件", Action::Page(Page::Work)),
                         ],
                         Module::WeatherModule => vec![
-                            ("查看完整天气预报", Action::OpenTool(Some(ToolPage::Weather))),
+                            (
+                                "查看完整天气预报",
+                                Action::OpenTool(Some(ToolPage::Weather)),
+                            ),
                             ("刷新天气", Action::WeatherRefresh),
                         ],
                     };
                     for (label, action) in shortcuts {
                         push(label, "", Some(action));
                     }
-                    push("调整首页布局", "", Some(Action::HomeModule(pages::home::HomeModuleAction::SetEditMode(true))));
+                    push(
+                        "调整首页布局",
+                        "",
+                        Some(Action::HomeModule(
+                            pages::home::HomeModuleAction::SetEditMode(true),
+                        )),
+                    );
                 }
             }
             Target::HomeCanvas => {
@@ -2940,7 +3128,10 @@ impl Companion {
                 );
                 if self.home_module_edit_mode {
                     push(
-                        &format!("显示全部 {} 个首页模块", pages::home::HomeModuleId::ALL.len()),
+                        &format!(
+                            "显示全部 {} 个首页模块",
+                            pages::home::HomeModuleId::ALL.len()
+                        ),
                         "",
                         Some(Action::HomeModule(
                             pages::home::HomeModuleAction::ShowAllModules,
@@ -2968,7 +3159,8 @@ impl Companion {
             .into_iter()
             .enumerate()
             .map(|(idx, (label, key, action))| {
-                let (mut icon, is_danger, mut group) = classify_context_entry(&label, action.as_ref());
+                let (mut icon, is_danger, mut group) =
+                    classify_context_entry(&label, action.as_ref());
                 if matches!(menu.target, Target::HomeModule(_)) && !self.home_module_edit_mode {
                     // Module shortcuts share one compact group and use their
                     // domain's SVG, independently of wording. Layout is last.
@@ -2976,17 +3168,36 @@ impl Companion {
                         group = 0;
                         icon = match action.as_ref() {
                             Some(Action::FileView(_)) => icons::UiIcon::Folder,
-                            Some(Action::RecentFiles(RecentFilesAction::Folders)) => icons::UiIcon::Settings,
-                            Some(Action::RecentFiles(RecentFilesAction::Refresh)
+                            Some(Action::RecentFiles(RecentFilesAction::Folders)) => {
+                                icons::UiIcon::Settings
+                            }
+                            Some(
+                                Action::RecentFiles(RecentFilesAction::Refresh)
                                 | Action::WeatherRefresh
-                                | Action::Productivity(super::productivity_state::ProductivityAction::Refresh)
+                                | Action::Productivity(
+                                    super::productivity_state::ProductivityAction::Refresh,
+                                )
                                 | Action::Context(super::context_state::ContextAction::Refresh)
-                                | Action::BackScreen(BackScreenAction::SyncCalendarAndSuite | BackScreenAction::InspectStepOsSuite)) => icons::UiIcon::Refresh,
-                            Some(Action::Context(super::context_state::ContextAction::Manage)
-                                | Action::Productivity(super::productivity_state::ProductivityAction::Tab(_))) => icons::UiIcon::Clipboard,
-                            Some(Action::Context(super::context_state::ContextAction::Period(_))) => icons::UiIcon::Chart,
-                            Some(Action::BackScreen(BackScreenAction::ToggleLiveCapsulePopover)) => icons::UiIcon::Bolt,
-                            Some(Action::BackScreen(BackScreenAction::CalendarStartCreateOnDate(..))) => icons::UiIcon::Plus,
+                                | Action::BackScreen(
+                                    BackScreenAction::SyncCalendarAndSuite
+                                    | BackScreenAction::InspectStepOsSuite,
+                                ),
+                            ) => icons::UiIcon::Refresh,
+                            Some(
+                                Action::Context(super::context_state::ContextAction::Manage)
+                                | Action::Productivity(
+                                    super::productivity_state::ProductivityAction::Tab(_),
+                                ),
+                            ) => icons::UiIcon::Clipboard,
+                            Some(Action::Context(super::context_state::ContextAction::Period(
+                                _,
+                            ))) => icons::UiIcon::Chart,
+                            Some(Action::BackScreen(
+                                BackScreenAction::ToggleLiveCapsulePopover,
+                            )) => icons::UiIcon::Bolt,
+                            Some(Action::BackScreen(
+                                BackScreenAction::CalendarStartCreateOnDate(..),
+                            )) => icons::UiIcon::Plus,
                             Some(Action::Page(Page::Calendar)) => icons::UiIcon::Calendar,
                             Some(Action::Page(Page::Alarms)) => icons::UiIcon::Clock,
                             Some(Action::Page(Page::Work)) => icons::UiIcon::File,
@@ -2994,10 +3205,16 @@ impl Companion {
                             Some(Action::Page(Page::Notifications)) => icons::UiIcon::Sms,
                             Some(Action::Page(Page::Phone)) => icons::UiIcon::Phone,
                             Some(Action::Page(Page::BackScreen)) => icons::UiIcon::Matrix,
-                            Some(Action::Page(Page::Amoo) | Action::HomeShowHistory) => icons::UiIcon::Chat,
+                            Some(Action::Page(Page::Amoo) | Action::HomeShowHistory) => {
+                                icons::UiIcon::Chat
+                            }
                             Some(Action::OpenTool(Some(ToolPage::Weather))) => icons::UiIcon::Sun,
-                            Some(Action::OpenTool(Some(ToolPage::Wellbeing))) => icons::UiIcon::Activity,
-                            Some(Action::OpenTool(Some(ToolPage::Clipboard))) => icons::UiIcon::Clipboard,
+                            Some(Action::OpenTool(Some(ToolPage::Wellbeing))) => {
+                                icons::UiIcon::Activity
+                            }
+                            Some(Action::OpenTool(Some(ToolPage::Clipboard))) => {
+                                icons::UiIcon::Clipboard
+                            }
                             Some(Action::Focus(F_HOME_COMMAND)) => icons::UiIcon::Edit,
                             _ => icon,
                         };
@@ -3128,11 +3345,7 @@ impl Companion {
                     } else if is_danger {
                         (p.danger, p.danger, mix_color(p.danger, p.text3, 0.35))
                     } else {
-                        (
-                            p.text,
-                            if active { p.accent } else { p.text2 },
-                            p.text3,
-                        )
+                        (p.text, if active { p.accent } else { p.text2 }, p.text3)
                     };
                     let display_label = label
                         .strip_prefix("✓ ⚙ ")
@@ -3301,12 +3514,7 @@ impl facloud_ui::Element for ContextMenuCardBounds {
         }
     }
 
-    fn paint(
-        &mut self,
-        origin: Vector2F,
-        ctx: &mut PaintContext,
-        app: &facloud_ui::AppContext,
-    ) {
+    fn paint(&mut self, origin: Vector2F, ctx: &mut PaintContext, app: &facloud_ui::AppContext) {
         if let Some(sz) = self.child.size() {
             self.bounds
                 .set(Some(pathfinder_geometry::rect::RectF::new(origin, sz)));
@@ -3365,12 +3573,7 @@ impl facloud_ui::Element for ContextMenuOverlayStack {
         self.overlay_stack.after_layout(ctx, app);
     }
 
-    fn paint(
-        &mut self,
-        origin: Vector2F,
-        ctx: &mut PaintContext,
-        app: &facloud_ui::AppContext,
-    ) {
+    fn paint(&mut self, origin: Vector2F, ctx: &mut PaintContext, app: &facloud_ui::AppContext) {
         self.overlay_stack.paint(origin, ctx, app);
     }
 
@@ -3469,7 +3672,12 @@ mod intent_tests {
     use super::*;
 
     fn home_menu(target: Target) -> Menu {
-        Menu { target, at: Vector2F::new(20., 20.), text: None, selected: None }
+        Menu {
+            target,
+            at: Vector2F::new(20., 20.),
+            text: None,
+            selected: None,
+        }
     }
 
     #[test]
@@ -3481,37 +3689,71 @@ mod intent_tests {
         let original_focus = app.focus;
         for module in HomeModuleId::ALL {
             let entries = app.context_entries(&home_menu(Target::HomeModule(module)));
-            assert!((3..=4).contains(&entries.len()), "{module:?}: concise shortcuts plus layout entry");
+            assert!(
+                (3..=4).contains(&entries.len()),
+                "{module:?}: concise shortcuts plus layout entry"
+            );
             for entry in &entries[..entries.len() - 1] {
                 // In particular, CalendarCreateOnSelectedDate, SendToAmoo,
                 // phone-control mutations and layout mutations are not shortcuts.
-                assert!(matches!(entry.action.as_ref(), Some(
-                    Action::Page(_)
-                    | Action::FileView(true)
-                    | Action::RecentFiles(RecentFilesAction::Refresh | RecentFilesAction::Folders)
-                    | Action::OpenTool(_)
-                    | Action::Context(super::super::context_state::ContextAction::Manage
-                        | super::super::context_state::ContextAction::Period(_)
-                        | super::super::context_state::ContextAction::Refresh)
-                    | Action::Productivity(super::super::productivity_state::ProductivityAction::Refresh
-                        | super::super::productivity_state::ProductivityAction::Tab(2))
-                    | Action::BackScreen(BackScreenAction::CalendarStartCreateOnDate(..)
-                        | BackScreenAction::SyncCalendarAndSuite
-                        | BackScreenAction::InspectStepOsSuite
-                        | BackScreenAction::ToggleLiveCapsulePopover)
-                    | Action::HomeShowHistory | Action::WeatherRefresh | Action::Focus(F_HOME_COMMAND)
-                )), "{module:?}: unsupported or unsafe shortcut {}", entry.label);
+                assert!(
+                    matches!(
+                        entry.action.as_ref(),
+                        Some(
+                            Action::Page(_)
+                                | Action::FileView(true)
+                                | Action::RecentFiles(
+                                    RecentFilesAction::Refresh | RecentFilesAction::Folders
+                                )
+                                | Action::OpenTool(_)
+                                | Action::Context(
+                                    super::super::context_state::ContextAction::Manage
+                                        | super::super::context_state::ContextAction::Period(_)
+                                        | super::super::context_state::ContextAction::Refresh
+                                )
+                                | Action::Productivity(
+                                    super::super::productivity_state::ProductivityAction::Refresh
+                                        | super::super::productivity_state::ProductivityAction::Tab(
+                                            2
+                                        )
+                                )
+                                | Action::BackScreen(
+                                    BackScreenAction::CalendarStartCreateOnDate(..)
+                                        | BackScreenAction::SyncCalendarAndSuite
+                                        | BackScreenAction::InspectStepOsSuite
+                                        | BackScreenAction::ToggleLiveCapsulePopover
+                                )
+                                | Action::HomeShowHistory
+                                | Action::WeatherRefresh
+                                | Action::Focus(F_HOME_COMMAND)
+                        )
+                    ),
+                    "{module:?}: unsupported or unsafe shortcut {}",
+                    entry.label
+                );
                 assert!(!entry.is_danger);
-                assert!(!entry.separator_before, "module shortcuts belong to one section");
+                assert!(
+                    !entry.separator_before,
+                    "module shortcuts belong to one section"
+                );
             }
             let edit = entries.last().unwrap();
-            assert!(matches!(edit.action, Some(Action::HomeModule(HomeModuleAction::SetEditMode(true)))));
+            assert!(matches!(
+                edit.action,
+                Some(Action::HomeModule(HomeModuleAction::SetEditMode(true)))
+            ));
             assert_eq!(edit.label, "调整首页布局");
             assert!(edit.separator_before);
             assert_eq!(edit.icon, icons::UiIcon::Edit);
         }
-        assert_eq!(app.home_modules, original_layout, "opening menus must not change the layout");
-        assert_eq!(app.focus, original_focus, "opening menus must not interrupt typing");
+        assert_eq!(
+            app.home_modules, original_layout,
+            "opening menus must not change the layout"
+        );
+        assert_eq!(
+            app.focus, original_focus,
+            "opening menus must not interrupt typing"
+        );
     }
 
     #[test]
@@ -3524,22 +3766,39 @@ mod intent_tests {
         app.back_screen.selected_calendar_day = 17;
         for module in [Module::CalendarPanorama, Module::WorkModule] {
             let entries = app.context_entries(&home_menu(Target::HomeModule(module)));
-            assert!(entries.iter().any(|entry| matches!(entry.action,
-                Some(Action::BackScreen(BackScreenAction::CalendarStartCreateOnDate(2027, 2, 17))))));
+            assert!(entries.iter().any(|entry| matches!(
+                entry.action,
+                Some(Action::BackScreen(
+                    BackScreenAction::CalendarStartCreateOnDate(2027, 2, 17)
+                ))
+            )));
         }
         let files = app.context_entries(&home_menu(Target::HomeModule(Module::RecentFiles)));
         assert!(matches!(files[0].action, Some(Action::FileView(true))));
-        assert!(matches!(files[1].action, Some(Action::RecentFiles(RecentFilesAction::Refresh))));
-        assert!(matches!(files[2].action, Some(Action::RecentFiles(RecentFilesAction::Folders))));
-        let backscreen = app.context_entries(&home_menu(Target::HomeModule(Module::BackScreenAndHabits)));
-        assert!(matches!(backscreen[0].action, Some(Action::Page(Page::BackScreen))));
+        assert!(matches!(
+            files[1].action,
+            Some(Action::RecentFiles(RecentFilesAction::Refresh))
+        ));
+        assert!(matches!(
+            files[2].action,
+            Some(Action::RecentFiles(RecentFilesAction::Folders))
+        ));
+        let backscreen =
+            app.context_entries(&home_menu(Target::HomeModule(Module::BackScreenAndHabits)));
+        assert!(matches!(
+            backscreen[0].action,
+            Some(Action::Page(Page::BackScreen))
+        ));
         for module in [Module::WeeklyAndAi, Module::ContextLedgerHub] {
             let entries = app.context_entries(&home_menu(Target::HomeModule(module)));
             let Some(Action::Context(action)) = &entries[0].action else {
                 panic!("{module:?} must open its review view");
             };
             app.handle_context_action(action);
-            assert!(app.context_home_is_focused(), "review opens visibly instead of changing a hidden tab");
+            assert!(
+                app.context_home_is_focused(),
+                "review opens visibly instead of changing a hidden tab"
+            );
         }
         let ledger = app.context_entries(&home_menu(Target::HomeModule(Module::ContextLedgerHub)));
         let Some(Action::Context(action)) = &ledger[1].action else {
@@ -3547,10 +3806,14 @@ mod intent_tests {
         };
         app.handle_context_action(action);
         assert!(app.context_home_is_focused());
-        let history = app.context_entries(&home_menu(Target::HomeModule(Module::ContinuityWorkspace)));
+        let history =
+            app.context_entries(&home_menu(Target::HomeModule(Module::ContinuityWorkspace)));
         assert!(app.apply_home_action(history[0].action.as_ref().unwrap(), None));
         assert_eq!(app.page, Page::Amoo);
-        assert!(app.workspace.history, "history shortcut opens the existing drafts/history view");
+        assert!(
+            app.workspace.history,
+            "history shortcut opens the existing drafts/history view"
+        );
     }
 
     #[test]
@@ -3560,22 +3823,42 @@ mod intent_tests {
         app.home_module_edit_mode = false;
         let original_layout = app.home_modules.clone();
         let entries = app.context_entries(&home_menu(Target::HomeCanvas));
-        let layout_actions: Vec<_> = entries.iter().filter_map(|entry| match &entry.action {
-            Some(Action::HomeModule(action)) => Some(action),
-            _ => None,
-        }).collect();
+        let layout_actions: Vec<_> = entries
+            .iter()
+            .filter_map(|entry| match &entry.action {
+                Some(Action::HomeModule(action)) => Some(action),
+                _ => None,
+            })
+            .collect();
         assert_eq!(layout_actions.len(), 1);
-        assert!(matches!(layout_actions[0], HomeModuleAction::ToggleEditMode));
-        let edit_entry = entries.iter().find(|entry| matches!(entry.action,
-            Some(Action::HomeModule(HomeModuleAction::ToggleEditMode)))).unwrap();
+        assert!(matches!(
+            layout_actions[0],
+            HomeModuleAction::ToggleEditMode
+        ));
+        let edit_entry = entries
+            .iter()
+            .find(|entry| {
+                matches!(
+                    entry.action,
+                    Some(Action::HomeModule(HomeModuleAction::ToggleEditMode))
+                )
+            })
+            .unwrap();
         assert!(app.apply_home_action(edit_entry.action.as_ref().unwrap(), None));
         assert!(app.home_module_edit_mode);
-        assert_eq!(app.home_modules, original_layout, "entering edit mode must not reset a custom layout");
+        assert_eq!(
+            app.home_modules, original_layout,
+            "entering edit mode must not reset a custom layout"
+        );
         let entries = app.context_entries(&home_menu(Target::HomeCanvas));
-        assert!(entries.iter().any(|entry| matches!(entry.action,
-            Some(Action::HomeModule(HomeModuleAction::ShowAllModules)))));
-        assert!(entries.iter().any(|entry| matches!(entry.action,
-            Some(Action::HomeModule(HomeModuleAction::ResetDefault)))));
+        assert!(entries.iter().any(|entry| matches!(
+            entry.action,
+            Some(Action::HomeModule(HomeModuleAction::ShowAllModules))
+        )));
+        assert!(entries.iter().any(|entry| matches!(
+            entry.action,
+            Some(Action::HomeModule(HomeModuleAction::ResetDefault))
+        )));
         assert!(app.apply_home_action(&Action::HomeModule(HomeModuleAction::CancelEdit), None));
         assert!(!app.home_module_edit_mode);
         assert_eq!(app.home_modules, original_layout);
@@ -3587,21 +3870,52 @@ mod intent_tests {
         app.home_module_edit_mode = true;
         for module in pages::home::HomeModuleId::ALL {
             let entries = app.context_entries(&home_menu(Target::HomeModule(module)));
-            assert!(entries.iter().all(|entry| matches!(entry.action, Some(Action::HomeModule(_)))));
-            assert!(entries.iter().all(|entry| entry.icon != icons::UiIcon::Tools));
-            let widths: Vec<_> = entries.iter().filter(|entry| entry.label.contains("宽度 ·")).collect();
+            assert!(entries
+                .iter()
+                .all(|entry| matches!(entry.action, Some(Action::HomeModule(_)))));
+            assert!(entries
+                .iter()
+                .all(|entry| entry.icon != icons::UiIcon::Tools));
+            let widths: Vec<_> = entries
+                .iter()
+                .filter(|entry| entry.label.contains("宽度 ·"))
+                .collect();
             assert_eq!(widths.len(), pages::home::HomeModuleWidth::ALL.len());
-            assert_eq!(widths.iter().filter(|entry| entry.icon == icons::UiIcon::Check).count(), 1);
-            assert!(!widths.iter().skip(1).any(|entry| entry.separator_before), "selected width belongs to the same section");
-            let content: Vec<_> = entries.iter().filter(|entry| entry.label.contains("内容 ·")).collect();
+            assert_eq!(
+                widths
+                    .iter()
+                    .filter(|entry| entry.icon == icons::UiIcon::Check)
+                    .count(),
+                1
+            );
+            assert!(
+                !widths.iter().skip(1).any(|entry| entry.separator_before),
+                "selected width belongs to the same section"
+            );
+            let content: Vec<_> = entries
+                .iter()
+                .filter(|entry| entry.label.contains("内容 ·"))
+                .collect();
             assert_eq!(content.len(), pages::home::HomeModuleHeight::ALL.len());
-            assert_eq!(content.iter().filter(|entry| entry.icon == icons::UiIcon::Check).count(), 1);
+            assert_eq!(
+                content
+                    .iter()
+                    .filter(|entry| entry.icon == icons::UiIcon::Check)
+                    .count(),
+                1
+            );
             assert!(content[0].separator_before);
             assert!(!content.iter().skip(1).any(|entry| entry.separator_before));
-            let hide = entries.iter().find(|entry| entry.label == "隐藏模块").unwrap();
+            let hide = entries
+                .iter()
+                .find(|entry| entry.label == "隐藏模块")
+                .unwrap();
             assert_eq!(hide.icon, icons::UiIcon::Minus);
             assert!(hide.separator_before);
-            assert!(!hide.is_danger, "hiding is reversible in the module library");
+            assert!(
+                !hide.is_danger,
+                "hiding is reversible in the module library"
+            );
         }
     }
     #[test]
@@ -3700,9 +4014,7 @@ mod intent_tests {
             .collect();
         assert!(screen_labels.iter().any(|l| l.contains("实时画面同步")));
         assert!(screen_labels.iter().any(|l| l.contains("独立高帧率投屏")));
-        assert!(screen_labels
-            .iter()
-            .any(|l| l == "✓ 声音：电脑端播放 (PC)"));
+        assert!(screen_labels.iter().any(|l| l == "✓ 声音：电脑端播放 (PC)"));
         assert!(screen_labels.iter().any(|l| l == "声音：手机端播放"));
         assert!(screen_labels.iter().any(|l| l == "声音：电脑+手机双端同播"));
         assert!(screen_labels
@@ -3741,11 +4053,9 @@ mod intent_tests {
         assert!(entries
             .iter()
             .any(|e| e.label == "复制全部对话内容" && e.icon == icons::UiIcon::Copy));
-        assert!(entries
-            .iter()
-            .any(|e| e.label == "删除此对话"
-                && e.icon == icons::UiIcon::Trash
-                && e.is_danger
-                && e.separator_before));
+        assert!(entries.iter().any(|e| e.label == "删除此对话"
+            && e.icon == icons::UiIcon::Trash
+            && e.is_danger
+            && e.separator_before));
     }
 }

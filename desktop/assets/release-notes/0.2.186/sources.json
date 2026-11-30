@@ -1,0 +1,139 @@
+{
+  "capture_version": "0.2.185 development UI, collected for 0.2.186",
+  "captured_on": "2026-11-30 / 2026-12-01",
+  "mode": "Native desktop with isolated demonstration profile and real controls; Android system wallpaper preview on an isolated emulator; historical cropped device result for the Play check.",
+  "images": {
+    "home.png": {
+      "capture_version": "0.2.180",
+      "capture": "home.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        1280,
+        800
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "search.png": {
+      "capture_version": "0.2.180",
+      "capture": "search.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        1280,
+        800
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "messages.png": {
+      "capture_version": "0.2.180",
+      "capture": "messages.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        760,
+        388
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "files.png": {
+      "capture_version": "0.2.180",
+      "capture": "files.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        1280,
+        800
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "agent.png": {
+      "capture_version": "0.2.180",
+      "capture": "agent.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        1280,
+        900
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "phone.png": {
+      "capture_version": "0.2.185",
+      "capture": "Desktop wallpaper library",
+      "mode": "Native operation screenshot, cropped to sources, categories and gallery; no shell or device identifiers.",
+      "export_size": [
+        1200,
+        562
+      ],
+      "data": "Displays catalog credits for CalyxOS, GNOME and KDE; the catalog selections are genuine."
+    },
+    "capsule.png": {
+      "capture_version": "0.2.180",
+      "capture": "capsule.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        1280,
+        800
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "connection.png": {
+      "capture_version": "0.2.180",
+      "capture": "connection.png",
+      "mode": "Native client capture, isolated configuration and fixtures",
+      "export_size": [
+        1280,
+        800
+      ],
+      "data": "Synthetic demo content; no private phone data; no live transfer or call claimed"
+    },
+    "tools.png": {
+      "capture_version": "Development build prior to 0.2.186",
+      "capture": "Archived Google Play verification result",
+      "mode": "Cropped native desktop diagnostic view for a physical PZ261A build 26 with Play Store 45.7.17",
+      "export_size": [
+        1250,
+        405
+      ],
+      "data": "Historical test on this combination. Google Play failed to start, sign-in and downloads were not accepted."
+    }
+  },
+  "notes": [
+    "Only phone.png, tools.png and the video were prepared for this release. Other historic images keep their own capture_version fields.",
+    "Desktop footage uses an isolated demonstration profile. Device identifiers, contact information and notification codes are excluded.",
+    "The animated wallpaper system preview is recorded on Android 16 emulator. The historical Play check is from a separate physical device session."
+  ],
+  "video": {
+    "file": "tour.mp4",
+    "native_file": "tour.h264",
+    "captured_from": "0.2.185 development wallpaper UI and prior device check, edited for 0.2.186",
+    "recorded_on": "2026-11-30 / 2026-12-01",
+    "audio": true,
+    "native_audio": false,
+    "mode": "Desktop navigation, filter controls, preview and favorite actions are captured in the running client. The phone wallpaper scene records the actual Android system preview.",
+    "distribution_encoding": "H.264 1080x1440 at 24 fps, 980 frames; AAC narration and burned-in Chinese subtitles.",
+    "native_encoding": "H.264 Annex B constrained baseline, 576x768, 12 fps, 490 frames, burned-in Chinese subtitles.",
+    "chapters": [
+      [
+        0,
+        "Wallpaper library"
+      ],
+      [
+        7.125,
+        "Catalog and landscape filters"
+      ],
+      [
+        14.333333,
+        "Preview and favorite"
+      ],
+      [
+        22.25,
+        "Live wallpaper system preview"
+      ],
+      [
+        29.333333,
+        "Historical Play Store check"
+      ]
+    ],
+    "credits": [
+      "Sea Sunset — Sebastian Voortman; CC0 1.0; https://github.com/GNOME/gnome-backgrounds/blob/df67ac68bd87b15457849f5a73a668a8c935aebb/backgrounds/SeaSunset.jpg",
+      "Other wallpaper artwork and authors are listed in the actual gallery interface."
+    ]
+  }
+}

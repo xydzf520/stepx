@@ -14,6 +14,7 @@ pub mod device;
 pub mod diagnostics;
 pub mod file_dialog;
 pub mod discovery;
+#[path = "google_public.rs"]
 pub mod google;
 pub mod local_store;
 pub mod mirror;

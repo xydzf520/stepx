@@ -835,7 +835,7 @@ impl Companion {
         self.button_control(id.into(), label, Some(icon), action, kind)
     }
 
-    fn button_control(
+    pub(super) fn button_control(
         &self,
         id: String,
         label: String,
@@ -1199,7 +1199,10 @@ impl Companion {
                     .with_color(text_color)
                     .soft_wrap(false)
                     .with_clip(ClipConfig::ellipsis());
-                let editor = if matches!(index, super::F_CAPSULE_PROMPT | super::F_HOME_AGENT_PROMPT | super::F_AGENT_REQUEST) {
+                let editor = if matches!(
+                    index,
+                    super::F_CAPSULE_PROMPT | super::F_HOME_AGENT_PROMPT | super::F_AGENT_REQUEST
+                ) {
                     self.multiline_field_text(&value, caret_index, index, text_color)
                 } else {
                     self.editable_line(text, &value, 0, index, Some(caret_index))
@@ -1225,7 +1228,10 @@ impl Companion {
                 } else if super::voice_input_state::accepts_dictation(index) {
                     self.hstack(
                         S1,
-                        vec![Expanded::new(1., editor).finish(), self.voice_input_button(index)],
+                        vec![
+                            Expanded::new(1., editor).finish(),
+                            self.voice_input_button(index),
+                        ],
                     )
                 } else {
                     editor
@@ -1246,7 +1252,9 @@ impl Companion {
         .with_defer_events_to_children()
         .on_mouse_down(move |ctx, _, _| ctx.dispatch_typed_action(Action::Focus(index)))
         .on_right_click(move |ctx, _, at| {
-            if index == super::F_TOAST_REPLY { return; }
+            if index == super::F_TOAST_REPLY {
+                return;
+            }
             ctx.dispatch_typed_action(Action::ContextOpen(
                 crate::ui::context_menu::Target::Input(index),
                 at,

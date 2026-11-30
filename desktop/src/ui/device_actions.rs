@@ -1,7 +1,7 @@
 //! Device, file, SMS, phone, apps, toolbox, and connection action handlers for `Companion`.
 
-use stepx_companion::file_dialog::DialogKind;
 use super::*;
+use stepx_companion::file_dialog::DialogKind;
 
 impl Companion {
     pub(super) fn refresh(&mut self) {
@@ -55,10 +55,12 @@ impl Companion {
                 return;
             }
             Page::Tools if !self.demo_mode => match self.tool_page {
-                Some(ToolPage::Google) if !self.google_suite.checked
-                    && !self.google_recovery.inspect_requested
-                    && !self.google_recovery.is_inspecting()
-                    && self.google_recovery.inspection_error.is_empty() => {
+                Some(ToolPage::Google)
+                    if !self.google_suite.checked
+                        && !self.google_recovery.inspect_requested
+                        && !self.google_recovery.is_inspecting()
+                        && self.google_recovery.inspection_error.is_empty() =>
+                {
                     self.handle_device_action(&Action::GoogleSuiteInspect);
                     return;
                 }
@@ -305,9 +307,6 @@ impl Companion {
         self.companion_status = CompanionStatus::default();
         self.neo_status = Default::default();
         self.phone_link_notice = None;
-        self.deep_backscreen_granted = false;
-        self.deep_amoo_granted = false;
-        self.amoo_bg_keepalive = false;
         self.system_services.clear();
         self.tool_confirmation = None;
         self.tools_feedback = None;
@@ -1413,7 +1412,8 @@ impl Companion {
                 let directory = self.directory.clone();
                 let device = self.selected.as_ref().map(|d| d.serial.clone());
                 self.choose_path(
-                    stepx_companion::file_dialog::FileDialog::new().set_title("选择要上传到手机的文件"),
+                    stepx_companion::file_dialog::FileDialog::new()
+                        .set_title("选择要上传到手机的文件"),
                     DialogKind::OpenFile,
                     move |app, path, _| {
                         app.ensure_file_dialog_device(&device)?;
@@ -2340,12 +2340,27 @@ impl Companion {
                 );
             }
             Action::InspectInputMethod | Action::SwitchInputMethodFcitx5(_) => {}
-            Action::GoogleSuiteInspect => {
+            Action::GoogleVerifyStore => {
+                if self.busy {
+                    return;
+                }
+                if let Some(reason) = self.google_mutation_wait_reason() {
+                    self.google_recovery.inspection_error = reason.into();
+                    return;
+                }
                 self.google_recovery.inspect_requested = true;
-                self.google_recovery.inspection_error.clear();
+                self.with_device("正在手机上验证 Play 商店启动…", |adb, d| {
+                    stepx_companion::google::verify_store(&d, adb)?;
+                    Ok(Outcome::Notice("已实测 Play 商店在前台打开。".into()))
+                });
+            }
+            Action::GoogleSuiteInspect => {
+                self.google_recovery.request_manual_inspect();
             }
             Action::GoogleAutoRepairToggle => {
-                if let Err(error) = self.set_google_auto_repair(!self.settings.value.google_auto_repair) {
+                if let Err(error) =
+                    self.set_google_auto_repair(!self.settings.value.google_auto_repair)
+                {
                     self.google_recovery.inspection_error = error.to_string();
                 }
             }
@@ -2388,7 +2403,11 @@ impl Companion {
                             let result = stepx_companion::google::install(&d, adb, |label| {
                                 *progress.lock().unwrap_or_else(|p| p.into_inner()) = label.into();
                             })?;
-                            return Ok(Outcome::GoogleSuite(result.google, result.companion, result.message));
+                            return Ok(Outcome::GoogleSuite(
+                                result.google,
+                                result.companion,
+                                result.message,
+                            ));
                         }
                         let (suite, message) = stepx_companion::google::change_compatibility(
                             &d,
@@ -2514,7 +2533,10 @@ impl Companion {
                     return;
                 }
                 self.companion_status = CompanionStatus::default();
-                *self.google_progress.lock().unwrap_or_else(|p| p.into_inner()) = String::new();
+                *self
+                    .google_progress
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = String::new();
                 self.with_device_bulk("正在检测 StepX伴侣与实际授权…", |adb, d| {
                     let companion = companion_app::inspect(adb, &d)?;
                     let message = companion.message.clone();
@@ -2542,7 +2564,8 @@ impl Companion {
                 }
                 let device = self.selected.as_ref().map(|d| d.serial.clone());
                 self.choose_paths(
-                    stepx_companion::file_dialog::FileDialog::new().set_title("发送文件到 StepX伴侣"),
+                    stepx_companion::file_dialog::FileDialog::new()
+                        .set_title("发送文件到 StepX伴侣"),
                     DialogKind::OpenFiles,
                     move |app, paths, _| {
                         app.ensure_file_dialog_device(&device)?;
@@ -2599,19 +2622,17 @@ impl Companion {
                     },
                 );
             }
-            Action::WallpaperSelect(id) => {
-                match stepx_companion::wallpaper::item(id) {
-                    Some(item) => {
-                        self.wallpaper_id = item.id.to_string();
-                        self.error = false;
-                        self.status = format!("已选择{}", item.title);
-                    }
-                    None => {
-                        self.error = true;
-                        self.status = "没有这项壁纸".into();
-                    }
+            Action::WallpaperSelect(id) => match stepx_companion::wallpaper::item(id) {
+                Some(item) => {
+                    self.wallpaper_id = item.id.to_string();
+                    self.error = false;
+                    self.status = format!("已选择{}", item.title);
                 }
-            }
+                None => {
+                    self.error = true;
+                    self.status = "没有这项壁纸".into();
+                }
+            },
             Action::WallpaperTarget(which) => {
                 if let Some(name) = stepx_companion::wallpaper::target_name(*which) {
                     self.wallpaper_target = *which;
@@ -2698,49 +2719,20 @@ impl Companion {
                             .into();
                 }
             }
-            Action::GrantDeepAmooPerms | Action::AmooToggleBgKeepAlive => {
-                if self.selected.is_some() {
-                    self.with_device(
-                        "正在通过 Root Bridge 授予 Amoo 深度权限与后台常驻保护 (oom_score_adj = -800)…",
-                        |adb, d| Ok(Outcome::DeepAmooGranted(d.grant_deep_amoo_permissions(adb)?)),
-                    );
+            Action::OpenCompanionAppSettings | Action::OpenAmooAppSettings => {
+                let package_uri = if matches!(action, Action::OpenAmooAppSettings) {
+                    "package:com.stepos.aiengine"
                 } else {
-                    self.status = "请先连接设备，再设置后台权限".into();
-                }
-            }
-            Action::GrantDeepBackScreenPerms => {
-                if self.selected.is_some() {
-                    self.with_device(
-                        "正在通过 Root Bridge 解锁 AW20072 背屏底层硬件节点权限…",
-                        |adb, d| {
-                            Ok(Outcome::DeepBackScreenGranted(
-                                d.grant_deep_backscreen_permissions(adb)?,
-                            ))
-                        },
-                    );
-                } else {
-                    self.status = "请先连接设备，再设置背屏权限".into();
-                }
-            }
-            Action::BackScreenToggleHwBreath => {
-                self.backscreen_hw_breath = !self.backscreen_hw_breath;
-                let mode = u8::from(self.backscreen_hw_breath);
-                if self.selected.is_some() {
-                    self.with_device(
-                        "正在下发 AW20072 硬件呼吸律动指令…",
-                        move |adb, d| {
-                            Ok(Outcome::Notice(
-                                d.trigger_backscreen_hardware_breath(adb, mode)?,
-                            ))
-                        },
-                    );
-                } else {
-                    self.status = if self.backscreen_hw_breath {
-                        "已开启 AW20072 硬件级呼吸灯效 (breath=1)".into()
-                    } else {
-                        "已切回 AW20072 帧缓冲点阵直驱模式 (breath=0)".into()
-                    };
-                }
+                    "package:com.stepx.companion.app"
+                };
+                self.with_device("正在打开手机上的应用设置…", move |adb, device| {
+                    let transport = device.resolve_active_transport(adb)?;
+                    let result = adb.shell(&transport, &["am", "start", "-W", "-a",
+                        "android.settings.APPLICATION_DETAILS_SETTINGS", "-d", package_uri])?;
+                    anyhow::ensure!(!result.contains("Error:") && !result.contains("Exception"),
+                        "手机未能打开应用设置");
+                    Ok(Outcome::Notice("请在手机的应用设置中查看权限、通知和电池选项".into()))
+                });
             }
             Action::AmooPushPickupCode(code) => {
                 let code = code.trim().to_string();
@@ -3236,9 +3228,7 @@ pub(super) fn friendly_apk_install_error(err: anyhow::Error) -> anyhow::Error {
             "架构不兼容：该安装包不支持当前手机的 CPU 架构，请更换适配 ARM64 的安装包后重试"
         )
     } else if raw.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") {
-        anyhow::anyhow!(
-            "手机存储空间不足：当前剩余存储空间无法完成安装，请先清理手机空间后重试"
-        )
+        anyhow::anyhow!("手机存储空间不足：当前剩余存储空间无法完成安装，请先清理手机空间后重试")
     } else if raw.contains("INSTALL_FAILED_VERSION_DOWNGRADE") {
         anyhow::anyhow!(
             "版本降级受限：手机上已安装更高版本的同名应用，如需安装旧版请备份数据后先卸载"
@@ -3439,7 +3429,7 @@ mod messaging_receipt_tests {
         app.sms = vec![
             stepx_companion::sms::Message {
                 provider_id: Some(3),
-                address: "13800009367".into(),
+                address: "13800138000".into(),
                 body: "谢谢".into(),
                 date_ms: 3_000,
                 outgoing: true,
@@ -3449,7 +3439,7 @@ mod messaging_receipt_tests {
             },
             stepx_companion::sms::Message {
                 provider_id: Some(2),
-                address: "13800009367".into(),
+                address: "13800138000".into(),
                 body: "您的验证码是 829104".into(),
                 date_ms: 2_000,
                 outgoing: false,
@@ -3459,7 +3449,7 @@ mod messaging_receipt_tests {
             },
             stepx_companion::sms::Message {
                 provider_id: Some(1),
-                address: "13800009367".into(),
+                address: "13800138000".into(),
                 body: "你好".into(),
                 date_ms: 1_000,
                 outgoing: false,
@@ -3498,7 +3488,7 @@ mod messaging_receipt_tests {
         app.selected_app = Some("com.example.app".into());
         app.push.seen_toast_keys.insert("toast-1".into());
         app.back_screen.last_synced_phone_clip = "clip-secret".into();
-        app.active_call_number = Some("13800009367".into());
+        app.active_call_number = Some("13800138000".into());
 
         app.clear_device_state();
         assert_eq!(app.device_epoch, epoch_before.wrapping_add(1));

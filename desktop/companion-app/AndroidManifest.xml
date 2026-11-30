@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.stepx.companion.app" android:versionCode="48" android:versionName="0.1.47">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.stepx.companion.app" android:versionCode="51" android:versionName="0.1.50">
   <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="35" />
   <uses-permission android:name="com.stepos.permission.MANAGE_BACK_SCREEN" />
   <uses-permission android:name="com.stepos.cloud.push.permission.MESSAGE" />
@@ -13,6 +13,7 @@
   <uses-permission android:name="android.permission.READ_CALL_LOG" />
   <uses-permission android:name="android.permission.CAMERA" />
   <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -103,7 +104,7 @@
     </provider>
     <activity android:name=".TransferPreviewActivity" android:exported="false" />
     <activity android:name=".DesktopWorkActivity" android:exported="false" />
-    <activity android:name=".MainActivity" android:exported="true">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
     <activity android:name=".PairingActivity" android:exported="true" android:permission="android.permission.DUMP" />
@@ -114,6 +115,14 @@
       <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled physical rear LED display animation and motion-controlled game; foreground notification offers stop." />
     </service>
     <provider android:name=".WallpaperBridgeProvider" android:authorities="com.stepx.companion.app.wallpaper" android:exported="true" android:permission="android.permission.DUMP" />
+    <activity android:name=".WallpaperActivity" android:launchMode="singleTop" android:exported="true" android:permission="android.permission.DUMP" />
+    <provider android:name=".WallpaperImportProvider" android:authorities="com.stepx.companion.app.wallpaper.imports"
+        android:exported="true" android:permission="android.permission.DUMP" />
+    <service android:name=".AmbientWallpaperService" android:exported="true"
+        android:label="极光山峦" android:permission="android.permission.BIND_WALLPAPER">
+      <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+      <meta-data android:name="android.service.wallpaper" android:resource="@xml/ambient_wallpaper" />
+    </service>
     <service android:name=".StepXLiveWallpaper" android:exported="true" android:label="时辰壁纸" android:permission="android.permission.BIND_WALLPAPER">
       <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
       <meta-data android:name="android.service.wallpaper" android:resource="@xml/stepx_live_wallpaper" />

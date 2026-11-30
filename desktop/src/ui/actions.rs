@@ -2461,17 +2461,6 @@ impl Companion {
                     "已暂停「手机 Amoo 控制电脑」远控通道".into()
                 };
             }
-            Action::AmooToggleBgKeepAlive => {
-                self.amoo_bg_keepalive = !self.amoo_bg_keepalive;
-                if self.amoo_bg_keepalive && self.selected.is_some() {
-                    return false; // Fall through to handle_device_action to grant deep perms
-                }
-                self.status = if self.amoo_bg_keepalive {
-                    "已开启 Amoo 后台常驻防杀守护 (oom_score_adj = -800)".into()
-                } else {
-                    "已关闭 Amoo 后台强制保活".into()
-                };
-            }
             Action::Context(action) => self.handle_context_action(action),
             Action::Productivity(action) => self.handle_productivity_action(action, ctx),
             Action::Agent(action) => self.handle_agent_action(action, ctx),

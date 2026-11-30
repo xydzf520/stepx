@@ -167,7 +167,7 @@ impl Companion {
                 "检查当前固件是否支持保持原路径、直接使用的系统压缩。",
             ),
             Some(s) if !s.kernel_support => {
-                ("应用透明压缩 · 内核不支持", "当前固件缺少系统压缩能力。")
+                ("应用透明压缩 · 当前不可用", "当前数据分区没有报告应用透明压缩支持。")
             }
             Some(s) if !s.volume_support => (
                 "应用透明压缩 · 当前不可用",
@@ -502,8 +502,8 @@ impl Companion {
                 ),
                 self.button(
                     "ai-hdr-grant",
-                    "一键修复 AI 权限",
-                    Action::GrantDeepAmooPerms,
+                    "手机权限设置",
+                    Action::OpenCompanionAppSettings,
                     Btn::Primary,
                 ),
             ],
@@ -857,7 +857,7 @@ impl Companion {
                 Action::NeoExecutionMode(true) => "切换为「后台虚拟屏 · 系统 MDI」执行：任务在手机后台虚拟屏运行，保持解锁即可，结束自动释放。",
                 Action::NeoExecutionMode(false) => "切换为「手机前台」执行：任务直接操作当前屏幕，执行期间可随时暂停或手动接管。",
                 Action::NeoRestore => "停用 GUI Agent 任务路由并撤销无障碍与可选输入法配置，保留伴侣其他服务与数据。",
-                Action::GoogleSuiteInstall => "安装或修复 StepX伴侣与 Google 组件，并应用 Play 兼容补丁；首次安装后需按提示重启。",
+                Action::GoogleSuiteInstall => "核验本地安装包并通过 Android 补齐缺失组件。请在手机上确认安装。",
                 Action::GoogleSuiteMaintain => "修复 Play 商店配置、服务权限与登录入口，并启用组件更新后自动恢复；保留账号与应用数据。",
                 Action::GoogleSuiteRollback => "恢复兼容补丁修改的设置并重启 Google 服务；保留账号与已安装应用。",
                 Action::ToggleSystemService(_, true) => "将重新启用此服务，它可能恢复后台运行。",
@@ -3119,8 +3119,8 @@ impl Companion {
                         ),
                         self.utility_button(
                             "ai-heal-all-perms",
-                            "配置伴侣所需权限",
-                            Action::GrantDeepAmooPerms,
+                            "查看伴侣权限",
+                            Action::OpenCompanionAppSettings,
                             true,
                         ),
                     ),
@@ -3909,524 +3909,34 @@ impl Companion {
     fn google_tool_page(&self) -> El {
         let p = self.p();
         let g = &self.google_suite;
-        let automatic = self.settings.value.google_auto_repair;
-        let maintenance = self.google_recovery.snapshot.as_ref();
-        let maintaining = maintenance.is_some_and(|state| state.in_flight);
-        let mutation_blocked = self.busy || g.install_blocked || self.google_mutation_wait_reason().is_some();
-        let reading_details = self.google_recovery.is_inspecting() || self.google_recovery.inspect_requested;
-        let installed_count = [&g.gsf_version, &g.gms_version, &g.play_version].iter().filter(|v| !v.is_empty()).count();
-
-        let pill_badge =
-            |label: &str, fg: facloud_ui::color::ColorU, bg: facloud_ui::color::ColorU| -> El {
-                Container::new(self.line_w(label, MICRO, fg, Weight::Medium))
-                    .with_horizontal_padding(8.)
-                    .with_vertical_padding(3.)
-                    .with_background_color(bg)
-                    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(R_TAG)))
-                    .finish()
-            };
-
-        let perms_ok = g.boot_module_ready
-            && g.granted_count >= g.total_permissions
-            && g.total_permissions > 0;
-        let eval = evaluate_google_store_login(g, self.demo_mode);
-        let patch_or_login_ok = eval.ready;
-        let all_ready = g.checked
-            && !g.install_blocked
-            && g.installed
-            && perms_ok
-            && g.persistent_flags_clear
-            && !g.health_needs_repair
-            && patch_or_login_ok;
-        let needs_repair = g.installed
-            && !g.install_blocked
-            && (!perms_ok
-                || !g.persistent_flags_clear
-                || g.health_needs_repair
-                || !eval.failing_runtime_checks.is_empty()
-                || matches!(
-                    eval.compat_state,
-                    GoogleUiCompatState::Degraded | GoogleUiCompatState::RecoveryRequired
-                ));
-
-        let (overall_label, overall_fg, overall_bg) = if maintaining {
-            ("自动维护中", p.blue, crate::ui::pages::home::soft_tint(p.blue, p.dark))
-        } else if reading_details {
-            ("正在读取状态", p.blue, crate::ui::pages::home::soft_tint(p.blue, p.dark))
-        } else if !g.checked {
-            ("待检测", p.text2, p.sidebar)
-        } else if g.install_blocked {
-            ("安装条件未满足", p.warning, p.warning_soft)
-        } else if all_ready {
-            ("服务检查通过", p.success, p.success_soft)
-        } else if g.installed {
-            ("已安装 · 建议修复", p.warning, p.warning_soft)
-        } else if installed_count > 0 {
-            ("已安装部分组件", p.warning, p.warning_soft)
-        } else {
-            ("尚未安装", p.warning, p.warning_soft)
-        };
-
-        let mut top_actions = Vec::new();
-        if g.install_blocked {
-            top_actions.push(self.button("google-step1-recheck-btn", "重新检测", Action::GoogleSuiteInspect, Btn::Primary));
-        } else if mutation_blocked {
-            top_actions.push(self.disabled_button(if maintaining { "自动维护中…" } else if reading_details { "正在检测…" } else { "暂不可修复" }));
-        } else if !g.installed {
-            top_actions.push(self.button(
-                "tool-google-install",
-                if installed_count > 0 { "检查并补齐" } else { "一键安装" },
-                Action::PrepareUtility(Box::new(Action::GoogleSuiteInstall)),
-                Btn::Primary,
-            ));
-            top_actions.push(self.button(
-                "google-step1-recheck-btn",
-                "检测状态",
-                Action::GoogleSuiteInspect,
-                Btn::Secondary,
-            ));
-        } else {
-            if needs_repair && !maintaining {
-                top_actions.push(self.button(
-                    "tool-google-compat-apply",
-                    "一键修复",
-                    Action::GoogleSuiteMaintain,
-                    Btn::Primary,
-                ));
-            }
-            top_actions.push(self.button(
-                "tool-google-mirror",
-                "投屏打开 Play",
-                Action::OpenAppInMirror("com.android.vending".into()),
-                if needs_repair {
-                    Btn::Secondary
-                } else {
-                    Btn::Primary
-                },
-            ));
-            top_actions.push(self.button(
-                "tool-google-open",
-                "手机打开",
-                Action::OpenApp("com.android.vending".into()),
-                Btn::Secondary,
-            ));
-            if !needs_repair {
-                top_actions.push(self.button(
-                    "tool-google-compat-apply",
-                    "一键修复",
-                    Action::GoogleSuiteMaintain,
-                    Btn::Secondary,
-                ));
-            }
-        }
-
-        let header_row = self.between(
-            self.vstack(
-                4.,
-                vec![
-                    self.hstack(
-                        S2,
-                        vec![
-                            self.line_w("Google Play", HEADING, p.text, Weight::Semibold),
-                            pill_badge(overall_label, overall_fg, overall_bg),
-                        ],
-                    ),
-                    self.line(
-                        if !g.checked {
-                            "连接手机后自动读取安装与权限状态"
-                        } else if g.install_blocked {
-                            g.install_guidance.as_str()
-                        } else if all_ready {
-                            "三件套、系统权限与登录入口检查通过；具体应用仍需网络和认证条件支持"
-                        } else if g.installed {
-                            if automatic { "连接电脑后自动检查并恢复已配置的服务，进度显示在下方" }
-                            else { "电脑自动维护已暂停，可手动检查或修复服务" }
-                        } else if installed_count > 0 {
-                            "自动核验已有组件，仅补齐缺失项；保留账号、已有版本和应用数据"
-                        } else {
-                            "一键安装 Google 框架、Play 服务、Play 商店及 StepX 手机伴侣"
-                        },
-                        CAPTION,
-                        p.text2,
-                    ),
-                ],
-            ),
-            self.hstack(S2, top_actions),
-        );
-
-        let stat_card =
-            |title: &str, val: String, val_color: facloud_ui::color::ColorU, sub: String| -> El {
-                Expanded::new(
-                    1.,
-                    Container::new(self.vstack(
-                        4.,
-                        vec![
-                            self.line(title, CAPTION, p.text2),
-                            self.line_w(val, SUBHEAD, val_color, Weight::Semibold),
-                            self.line(sub, MICRO, p.text3),
-                        ],
-                    ))
-                    .with_uniform_padding(S3)
-                    .with_background_color(p.sidebar)
-                    .with_border(Border::all(1.).with_border_color(p.border))
-                    .with_corner_radius(CornerRadius::with_all(Radius::Pixels(R_LG)))
-                    .finish(),
-                )
-                .finish()
-            };
-
-        let suite_val = if !g.checked {
-            ("待检测".into(), p.text2)
-        } else if g.installed {
-            ("已安装".into(), p.success)
-        } else if installed_count > 0 {
-            (format!("已安装 {installed_count} / 3"), p.warning)
-        } else {
-            ("未安装".into(), p.warning)
-        };
-        let suite_sub = if g.installed {
-            format!("Play {} · GMS {}", g.play_short(), g.gms_short())
+        let checking = self.google_recovery.is_inspecting();
+        let heading = if g.store_permission_blocked { "商店启动受限" }
+            else if g.installed { "三个组件已安装" }
+            else if !g.checked { "等待读取手机状态" } else { "组件尚未装齐" };
+        let mut buttons = vec![self.button("google-inspect","检测状态", Action::GoogleSuiteInspect, Btn::Secondary)];
+        if checking || self.busy {
+            buttons = vec![self.disabled_button("正在检测")];
         } else if g.checked {
-            let missing: Vec<_> = [("GSF", &g.gsf_version), ("Play 服务", &g.gms_version), ("Play 商店", &g.play_version)]
-                .into_iter().filter_map(|(name, version)| version.is_empty().then_some(name)).collect();
-            format!("待补齐：{}", missing.join(" / "))
-        } else {
-            "GSF / GMS / Play 商店".into()
-        };
-
-        let perm_val = if !g.checked {
-            ("待检测".into(), p.text2)
-        } else if perms_ok {
-            (format!("{}/{} 正常", g.granted_count, g.total_permissions), p.success)
-        } else if g.installed {
-            ("需恢复权限".into(), p.warning)
-        } else {
-            ("未就绪".into(), p.text3)
-        };
-
-        let patch_val = if !g.checked {
-            ("待检测".into(), p.text2)
-        } else if patch_or_login_ok {
-            ("已就绪".into(), p.success)
-        } else if g.installed {
-            (eval.status_label.into(), p.warning)
-        } else {
-            ("未启用".into(), p.text3)
-        };
-        let patch_sub = eval.status_sub;
-
-        let account_val = if !g.accounts_checked {
-            ("待检测".into(), p.text2)
-        } else if g.google_accounts > 0 {
-            (format!("已登录 {} 个", g.google_accounts), p.success)
-        } else {
-            ("未登录".into(), p.text)
-        };
-
-        let metrics_grid = self.hstack(
-            S3,
-            vec![
-                stat_card("基础三件套", suite_val.0, suite_val.1, suite_sub),
-                stat_card(
-                    "系统权限",
-                    perm_val.0,
-                    perm_val.1,
-                    "开机与更新自动恢复".into(),
-                ),
-                stat_card("商店与登录", patch_val.0, patch_val.1, patch_sub.into()),
-                stat_card(
-                    "Google 账号",
-                    account_val.0,
-                    account_val.1,
-                    "需开启国际网络登录".into(),
-                ),
-            ],
-        );
-
-        let automatic_message = if g.install_blocked {
-            "当前条件不支持自动修复，已保留手机现有状态。请先处理上方原因，再重新检测。".to_string()
-        } else if !automatic {
-            if maintaining { "当前步骤完成后暂停电脑维护；手机自身的更新恢复继续运行" }
-            else { "已暂停电脑自动维护；手机自身的更新恢复继续运行" }.to_string()
-        } else if let Some(state) = maintenance {
-            if state.message.is_empty() { "连接后自动检查 Google 服务".into() }
-            else { state.message.clone() }
-        } else {
-            "连接后自动检查 Google 服务".into()
-        };
-        let automatic_color = if g.install_blocked { p.warning }
-            else if !automatic { p.text2 }
-            else if maintenance.is_some_and(|state| matches!(state.phase,
-                stepx_companion::google::recovery::RecoveryPhase::NeedsAttention |
-                stepx_companion::google::recovery::RecoveryPhase::Blocked)) { p.warning }
-            else if maintenance.is_some_and(|state| state.phase == stepx_companion::google::recovery::RecoveryPhase::Healthy) { p.success }
-            else { p.blue };
-        let mut maintenance_content = vec![
-            self.between(
-                self.section_heading(UiIcon::Refresh, "服务自动维护"),
-                self.hstack(S2, vec![
-                    if maintaining { self.disabled_button("检查中…") }
-                    else { self.button("google-auto-check", "立即检查", Action::GoogleAutoRepairNow, Btn::Secondary) },
-                    self.button("google-auto-toggle", if automatic { "暂停电脑维护" } else { "开启自动维护" },
-                        Action::GoogleAutoRepairToggle, Btn::Ghost),
-                ]),
-            ),
-            self.line_w(automatic_message, BODY, automatic_color, Weight::Medium),
-            self.line("Google 组件更新后，手机先恢复权限与登录服务；电脑检查结果并在需要时补救。保留已有账号和应用数据。", CAPTION, p.text2),
-        ];
-        if !self.google_recovery.inspection_error.is_empty() {
-            maintenance_content.push(self.line(&self.google_recovery.inspection_error, CAPTION, p.warning));
+            if g.store_launchable {
+                buttons.push(self.button("google-store-launch","验证商店启动",Action::GoogleVerifyStore,Btn::Primary));
+            }
+            if !g.installed && !g.install_blocked {
+                buttons.push(self.button("google-standard-install","补齐组件",Action::PrepareUtility(Box::new(Action::GoogleSuiteInstall)),Btn::Primary));
+            }
         }
-        let maintenance_panel = self.panel(maintenance_content);
-        let mut overview = vec![header_row, metrics_grid];
-        if g.checked && !all_ready {
-            overview.push(self.line(&g.verification_note, CAPTION, p.warning));
-            overview.push(self.line("流程：检查设备与签名 → 保存恢复记录 → 补齐组件 → 校验权限与登录。中断后点同一按钮继续，无需卸载重装。", CAPTION, p.text2));
-        }
-        let overview_panel = self.panel(overview);
-
-        let quick_fix_row = |title: &str, desc: String, right_btn: El| -> El {
-            self.between(
-                self.vstack(
-                    2.,
-                    vec![
-                        self.line_w(title, BODY, p.text, Weight::Medium),
-                        self.line(desc, CAPTION, p.text2),
-                    ],
-                ),
-                right_btn,
-            )
-        };
-
-        let mut compat_btns = vec![if mutation_blocked { self.disabled_button("稍后修复") } else { self.button(
-            "google-step3-patch-btn",
-            "一键修复",
-            Action::GoogleSuiteMaintain,
-            Btn::Secondary,
-        ) }];
-        if g.compatibility_can_rollback && !mutation_blocked {
-            compat_btns.push(self.button(
-                "tool-google-compat-rollback",
-                "撤销补丁",
-                Action::PrepareUtility(Box::new(Action::GoogleSuiteRollback)),
-                Btn::Ghost,
-            ));
-        }
-
-        let fixes_panel = self.panel(vec![
-            self.heading("常见问题处理"),
-            quick_fix_row(
-                "卡在「正在核对信息」或商店闪退",
-                "先检查手机网络。组件与权限问题会自动尝试恢复；仍未恢复时可手动重试".into(),
-                if mutation_blocked { self.disabled_button("稍后修复") } else { self.button(
-                    "google-step2-repair-btn",
-                    "修复权限与服务",
-                    Action::GoogleSuiteMaintain,
-                    Btn::Secondary,
-                ) },
-            ),
-            self.divider(),
-            quick_fix_row(
-                "提示「设备未认证」无法登录或下载",
-                "可检查已支持的商店兼容配置；权限修复不代表 Play Integrity 或厂商认证通过".into(),
-                self.hstack(S2, compat_btns),
-            ),
-            self.divider(),
-            quick_fix_row(
-                "StepX 手机伴侣",
-                if self.companion_status.installed {
-                    format!(
-                        "已安装 {} · 用于扫码连接、文件互传与后台同步",
-                        self.companion_status.version
-                    )
-                } else {
-                    "尚未安装 · 安装 Google Play 时会一并安装".into()
-                },
-                self.button(
-                    "google-companion",
-                    "管理伴侣",
-                    Action::OpenTool(Some(ToolPage::Companion)),
-                    Btn::Secondary,
-                ),
-            ),
-        ]);
-
-        let mut sections = vec![overview_panel, maintenance_panel];
+        let mut rows = vec![self.between(self.heading("Google Play"), self.hstack(S2, buttons)),
+            self.line_w(heading, SUBHEAD, if g.store_permission_blocked { p.warning } else { p.text }, Weight::Semibold)];
         if g.checked {
-            let mut diag_rows: Vec<El> = vec![self.heading("兼容性、认证与健康诊断")];
-            if let Some(blocker) = &eval.device_blocker_note {
-                diag_rows.push(self.vstack(
-                    4.,
-                    vec![
-                        self.hstack(
-                            S2,
-                            vec![
-                                self.line_w("设备阻塞说明", BODY, p.text, Weight::Medium),
-                                pill_badge("需处理", p.warning, p.warning_soft),
-                            ],
-                        ),
-                        self.text(blocker, CAPTION, p.warning),
-                    ],
-                ));
-            }
-            if !g.compatibility_note.trim().is_empty() {
-                if diag_rows.len() > 1 {
-                    diag_rows.push(self.divider());
-                }
-                let (compat_badge, compat_fg, compat_bg) = match eval.compat_state {
-                    GoogleUiCompatState::Ready => ("已就绪", p.success, p.success_soft),
-                    GoogleUiCompatState::RollbackConflict => ("恢复冲突", p.warning, p.warning_soft),
-                    GoogleUiCompatState::RecoveryRequired => ("需恢复补丁", p.warning, p.warning_soft),
-                    GoogleUiCompatState::Degraded => ("待修复", p.warning, p.warning_soft),
-                    GoogleUiCompatState::BlockedOrUnsupported => ("兼容受限", p.warning, p.warning_soft),
-                    GoogleUiCompatState::Unchecked => ("待核验", p.text2, p.sidebar),
-                };
-                diag_rows.push(self.vstack(
-                    4.,
-                    vec![
-                        self.hstack(
-                            S2,
-                            vec![
-                                self.line_w("商店兼容补丁", BODY, p.text, Weight::Medium),
-                                pill_badge(compat_badge, compat_fg, compat_bg),
-                            ],
-                        ),
-                        self.text(
-                            g.compatibility_note.trim(),
-                            CAPTION,
-                            if eval.compat_state == GoogleUiCompatState::Ready {
-                                p.text2
-                            } else {
-                                p.warning
-                            },
-                        ),
-                    ],
-                ));
-            }
-            if !g.certification_note.trim().is_empty()
-                || !g.certification_catalog.trim().is_empty()
-                || !g.boot_security_note.trim().is_empty()
-                || !g.play_protect.note.trim().is_empty()
-            {
-                if diag_rows.len() > 1 {
-                    diag_rows.push(self.divider());
-                }
-                let (cert_badge, cert_fg, cert_bg) = if g.play_protect.checked && g.play_protect.certified {
-                    ("官方已认证", p.success, p.success_soft)
-                } else if g.certification_note.contains("拦截页") || g.certification_note.contains("被停用") {
-                    ("受阻", p.warning, p.warning_soft)
-                } else {
-                    ("认证说明", p.text2, p.sidebar)
-                };
-                let mut cert_items = vec![self.hstack(
-                    S2,
-                    vec![
-                        self.line_w("设备认证与安全", BODY, p.text, Weight::Medium),
-                        pill_badge(cert_badge, cert_fg, cert_bg),
-                    ],
-                )];
-                if !g.certification_note.trim().is_empty() {
-                    cert_items.push(self.text(g.certification_note.trim(), CAPTION, p.text2));
-                }
-                let extra_meta: Vec<&str> = [g.certification_catalog.trim(), g.boot_security_note.trim()]
-                    .into_iter()
-                    .filter(|s| !s.is_empty())
-                    .collect();
-                if !extra_meta.is_empty() {
-                    cert_items.push(self.line(extra_meta.join(" · "), MICRO, p.text3));
-                }
-                if !g.play_protect.note.trim().is_empty() {
-                    cert_items.push(self.text(g.play_protect.note.trim(), CAPTION, p.warning));
-                }
-                for blocker in &g.play_protect.blockers {
-                    cert_items.push(self.text(
-                        format!("· {}：{}", blocker.title, blocker.detail),
-                        MICRO,
-                        p.text3,
-                    ));
-                }
-                diag_rows.push(self.vstack(4., cert_items));
-            }
-            if !g.health_checks.is_empty() {
-                if diag_rows.len() > 1 {
-                    diag_rows.push(self.divider());
-                }
-                let non_passing: Vec<&stepx_companion::device::GoogleHealthCheck> = g
-                    .health_checks
-                    .iter()
-                    .filter(|c| !matches!(c.state.as_str(), "pass" | "ok"))
-                    .collect();
-                if non_passing.is_empty() {
-                    diag_rows.push(self.between(
-                        self.line_w("运行时健康检查", BODY, p.text, Weight::Medium),
-                        pill_badge(
-                            &format!("{} 项通过", g.health_checks.len()),
-                            p.success,
-                            p.success_soft,
-                        ),
-                    ));
-                } else {
-                    let mut check_items = vec![self.hstack(
-                        S2,
-                        vec![
-                            self.line_w("运行时健康检查", BODY, p.text, Weight::Medium),
-                            pill_badge(
-                                if eval.failing_runtime_checks.is_empty() {
-                                    "待登录账号"
-                                } else {
-                                    "存在待处理项"
-                                },
-                                if eval.failing_runtime_checks.is_empty() {
-                                    p.text2
-                                } else {
-                                    p.warning
-                                },
-                                if eval.failing_runtime_checks.is_empty() {
-                                    p.sidebar
-                                } else {
-                                    p.warning_soft
-                                },
-                            ),
-                        ],
-                    )];
-                    for check in non_passing {
-                        let is_account_pending =
-                            check.title == "Google 账号" && check.state == "unknown";
-                        let (badge_txt, fg, bg) = if is_account_pending {
-                            ("待登录", p.text2, p.sidebar)
-                        } else if check.state == "fail" {
-                            ("未通过", p.warning, p.warning_soft)
-                        } else {
-                            ("待确认", p.warning, p.warning_soft)
-                        };
-                        check_items.push(self.vstack(
-                            2.,
-                            vec![
-                                self.hstack(
-                                    S2,
-                                    vec![
-                                        self.line_w(&check.title, CAPTION, p.text, Weight::Medium),
-                                        pill_badge(badge_txt, fg, bg),
-                                    ],
-                                ),
-                                self.text(
-                                    &check.detail,
-                                    MICRO,
-                                    if is_account_pending { p.text2 } else { p.warning },
-                                ),
-                            ],
-                        ));
-                    }
-                    diag_rows.push(self.vstack(6., check_items));
-                }
-            }
-            if diag_rows.len() > 1 {
-                sections.push(self.panel(diag_rows));
+            rows.push(self.text(&g.verification_note, BODY, p.text2));
+            rows.push(self.divider());
+            for (name, value) in [("Google 服务框架",&g.gsf_version),("Google Play 服务",&g.gms_version),("Play 商店",&g.play_version)] {
+                rows.push(self.between(self.line(name,BODY,p.text), self.line(if value.is_empty() { "未安装" } else { value },CAPTION,p.text2)));
             }
         }
-        sections.push(fixes_panel);
-
-        self.vstack(S4, sections)
+        if !self.google_recovery.inspection_error.is_empty() {
+            rows.push(self.text(&self.google_recovery.inspection_error,BODY,p.warning));
+        }
+        self.panel(rows)
     }
 
     pub(in crate::ui) fn weather_tool_page(&self) -> El {

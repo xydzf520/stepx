@@ -16,7 +16,7 @@ pub(super) enum DesktopUpdateAction {
     BackToStory,
     PlayVideo,
     SeekVideo(i32),
-    SeekVideoTo(u32),
+    SeekVideoToFrame(u32),
     ExpandVideo,
     Category(String),
     ShowAuthor,
@@ -574,6 +574,10 @@ impl Companion {
                 self.save_whats_new_state(Some(stepx_companion::build_info::VERSION));
                 match destination {
                     D::Search => self.handle_action(&Action::GlobalSearch(super::global_search::SearchAction::Open), ctx),
+                    D::GooglePlay => {
+                        self.handle_action(&Action::Page(Page::Tools), ctx);
+                        self.handle_action(&Action::OpenTool(Some(ToolPage::Google)), ctx);
+                    }
                     D::Agent => self.handle_action(&Action::Settings(SettingsAction::Tab(super::settings_state::AGENT_SETTINGS_TAB)), ctx),
                     D::About => {
                         self.handle_action(&Action::Settings(SettingsAction::Tab(4)), ctx);
@@ -589,7 +593,7 @@ impl Companion {
                     _ => self.handle_action(&Action::Page(match destination {
                         D::Home => Page::Home, D::Messages => Page::Sms, D::Phone => Page::Phone,
                         D::Amoo => Page::Amoo, D::Studio => Page::Studio, D::Calendar => Page::Calendar,
-                        D::Alarms => Page::Alarms, D::Gallery => Page::Gallery, D::BackScreen => Page::BackScreen,
+                        D::Alarms => Page::Alarms, D::Gallery => Page::Gallery, D::Wallpapers => Page::Wallpapers, D::BackScreen => Page::BackScreen,
                         D::Tools => Page::Tools, D::Connect => Page::Connect, D::Account => Page::Account, D::AppStore => Page::AppStore,
                         _ => unreachable!(),
                     }), ctx),
@@ -658,11 +662,11 @@ impl Companion {
                 }
                 if let Some(video) = &self.desktop_update.video { video.control(if self.desktop_update.video_playing { Control::Pause } else { Control::Play }); }
             }
-            A::SeekVideoTo(second) => {
-                use stepx_companion::release_video::{Player, Control, FPS};
+            A::SeekVideoToFrame(frame) => {
+                use stepx_companion::release_video::{Player, Control};
                 if self.desktop_update.video.is_none() { self.desktop_update.video = Some(Player::start()); }
                 if let Some(video) = &self.desktop_update.video {
-                    video.control(Control::Seek(second.saturating_mul(FPS))); video.control(Control::Play);
+                    video.control(Control::Seek(*frame)); video.control(Control::Play);
                 }
             }
             A::SeekVideo(seconds) => {

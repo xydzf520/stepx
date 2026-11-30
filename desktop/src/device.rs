@@ -485,9 +485,7 @@ pub fn promote_active_transport(serial: &str, new_transport: &str) {
     }
     let existing_backups = backup_transports_for(&[&effective_serial, new_t]);
     for b in existing_backups {
-        if !b.is_empty()
-            && !is_superseded_ephemeral_endpoint(&b, new_t)
-            && !all_known.contains(&b)
+        if !b.is_empty() && !is_superseded_ephemeral_endpoint(&b, new_t) && !all_known.contains(&b)
         {
             all_known.push(b);
         }
@@ -550,7 +548,11 @@ pub fn active_transport_for(serial: &str, fallback_transport: &str) -> String {
 
 // A host-session reset must never interrupt a send, dial, or other dispatched write.
 #[derive(Default)]
-struct SessionActivity { writes: usize, repairing: bool, reset_at: Option<std::time::Instant> }
+struct SessionActivity {
+    writes: usize,
+    repairing: bool,
+    reset_at: Option<std::time::Instant>,
+}
 type SessionActivitySlot = std::sync::Arc<Mutex<SessionActivity>>;
 
 fn session_activities() -> &'static Mutex<HashMap<String, SessionActivitySlot>> {
@@ -578,10 +580,15 @@ fn related_session_activities(
 
 pub struct TransportMutationGuard(SessionActivitySlot);
 impl Drop for TransportMutationGuard {
-    fn drop(&mut self) { let mut s = self.0.lock().unwrap_or_else(|e| e.into_inner()); s.writes = s.writes.saturating_sub(1); }
+    fn drop(&mut self) {
+        let mut s = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        s.writes = s.writes.saturating_sub(1);
+    }
 }
 pub fn protect_transport_mutation(target: &str) -> Result<TransportMutationGuard> {
-    let mut sessions = session_activities().lock().unwrap_or_else(|e| e.into_inner());
+    let mut sessions = session_activities()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let key = session_activity_identity(target);
     for related in related_session_activities(&sessions, &key) {
         anyhow::ensure!(
@@ -592,7 +599,10 @@ pub fn protect_transport_mutation(target: &str) -> Result<TransportMutationGuard
     let slot = sessions.entry(key).or_default().clone();
     {
         let mut s = slot.lock().unwrap_or_else(|e| e.into_inner());
-        anyhow::ensure!(!s.repairing, "手机连接正在恢复，此次操作尚未发送，请恢复后重试");
+        anyhow::ensure!(
+            !s.repairing,
+            "手机连接正在恢复，此次操作尚未发送，请恢复后重试"
+        );
         s.writes += 1;
     }
     Ok(TransportMutationGuard(slot))
@@ -606,7 +616,9 @@ impl Drop for HostSessionRepair {
     }
 }
 fn has_in_flight_writes(target: &str) -> bool {
-    let sessions = session_activities().lock().unwrap_or_else(|e| e.into_inner());
+    let sessions = session_activities()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let key = session_activity_identity(target);
     related_session_activities(&sessions, &key)
         .iter()
@@ -616,13 +628,21 @@ fn has_in_flight_writes(target: &str) -> bool {
 fn begin_host_session_repair(target: &str) -> Option<HostSessionRepair> {
     // Serialize the inspection/reservation with new write guards. Dropping a
     // guard needs only its own slot, so this never waits for a network request.
-    let mut sessions = session_activities().lock().unwrap_or_else(|e| e.into_inner());
+    let mut sessions = session_activities()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     let key = session_activity_identity(target);
     sessions.entry(key.clone()).or_default();
     let related = related_session_activities(&sessions, &key);
     for slot in &related {
         let s = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if s.writes > 0 || s.repairing || s.reset_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(20)) { return None; }
+        if s.writes > 0
+            || s.repairing
+            || s.reset_at
+                .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(20))
+        {
+            return None;
+        }
     }
     let now = std::time::Instant::now();
     for slot in &related {
@@ -637,12 +657,20 @@ fn begin_host_session_repair(target: &str) -> Option<HostSessionRepair> {
 mod session_repair_tests {
     use super::*;
     use std::{os::unix::fs::PermissionsExt, time::Duration};
-    fn fake(endpoint: &str, serial: &str, wrong_identity: bool) -> (tempfile::TempDir, Adb, std::path::PathBuf) {
+    fn fake(
+        endpoint: &str,
+        serial: &str,
+        wrong_identity: bool,
+    ) -> (tempfile::TempDir, Adb, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("adb");
         let log = dir.path().join("calls");
         let marker = dir.path().join("reconnected");
-        let before = if wrong_identity { "echo OTHER_PHONE" } else { "echo 'error: closed' >&2; exit 1" };
+        let before = if wrong_identity {
+            "echo OTHER_PHONE"
+        } else {
+            "echo 'error: closed' >&2; exit 1"
+        };
         std::fs::write(&script, format!(r#"#!/bin/sh
 printf '%s\n' "$*" >> '{log}'
 case "$*" in
@@ -661,9 +689,18 @@ esac
     fn listed_but_unresponsive_session_is_rebuilt_and_identity_checked() {
         let endpoint = "192.0.2.164:40101";
         let (_dir, adb, log) = fake(endpoint, "REPAIR164_A", false);
-        assert_eq!(recover_transport(&adb, endpoint, Duration::from_secs(4)).as_deref(), Some(endpoint));
+        assert_eq!(
+            recover_transport(&adb, endpoint, Duration::from_secs(4)).as_deref(),
+            Some(endpoint)
+        );
         let log = std::fs::read_to_string(log).unwrap();
-        assert_eq!(log.lines().filter(|line| *line == format!("disconnect {endpoint}")).count(), 1, "{log}");
+        assert_eq!(
+            log.lines()
+                .filter(|line| *line == format!("disconnect {endpoint}"))
+                .count(),
+            1,
+            "{log}"
+        );
         assert!(!log.contains("kill-server") && !log.contains("tcpip") && !log.contains("input"));
     }
     #[test]
@@ -717,14 +754,20 @@ esac
 #[cfg(all(test, unix))]
 mod device_inspection_tests {
     use super::*;
-    use std::{os::unix::fs::PermissionsExt, time::{Duration, Instant}};
+    use std::{
+        os::unix::fs::PermissionsExt,
+        time::{Duration, Instant},
+    };
 
     #[test]
     fn silent_identity_alias_is_bounded_and_does_not_prevent_a_reachable_selection() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("adb");
         let log = dir.path().join("calls");
-        std::fs::write(&path, format!(r#"#!/bin/sh
+        std::fs::write(
+            &path,
+            format!(
+                r#"#!/bin/sh
 printf '%s\n' "$*" >> '{}'
 case "$2" in
  '[fd00::165]:40106') sleep 30;;
@@ -732,20 +775,40 @@ case "$2" in
  '192.0.2.165:40108') printf 'INSPECT165_UNSUPPORTED\nOtherPhone\n16\nother\n';;
  *) printf 'List of devices attached\n';;
 esac
-"#, log.display())).unwrap();
+"#,
+                log.display()
+            ),
+        )
+        .unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         let adb = Adb { path };
         let started = Instant::now();
         let error = Device::inspect(&adb, "[fd00::165]:40106").unwrap_err();
         assert!(error.downcast_ref::<crate::adb::ProcessTimeout>().is_some());
-        assert!(started.elapsed() < Duration::from_secs(8), "identity discovery used an unbounded operation deadline");
+        assert!(
+            started.elapsed() < Duration::from_secs(8),
+            "identity discovery used an unbounded operation deadline"
+        );
         let device = Device::inspect(&adb, "192.0.2.165:40107").unwrap();
         assert_eq!(device.serial, "INSPECT165_REACHABLE");
         assert_eq!(device.model, "PZ261A");
-        assert!(Device::inspect(&adb, "192.0.2.165:40108").is_err(), "supported-model checks must remain strict");
+        assert!(
+            Device::inspect(&adb, "192.0.2.165:40108").is_err(),
+            "supported-model checks must remain strict"
+        );
         let calls = std::fs::read_to_string(log).unwrap();
-        for command in ["kill-server", "disconnect", "reconnect", "tcpip", "input ", "settings "] {
-            assert!(!calls.contains(command), "identity discovery unexpectedly mutated the phone: {calls}");
+        for command in [
+            "kill-server",
+            "disconnect",
+            "reconnect",
+            "tcpip",
+            "input ",
+            "settings ",
+        ] {
+            assert!(
+                !calls.contains(command),
+                "identity discovery unexpectedly mutated the phone: {calls}"
+            );
         }
     }
 }
@@ -844,7 +907,9 @@ fn recover_transport_until(
     let _guard = crate::adb::enter_transport_recovery();
     let phase_deadline = std::cell::Cell::new(deadline);
     let read = |args: &[&str], max: Duration| -> Option<String> {
-        let left = phase_deadline.get().saturating_duration_since(Instant::now());
+        let left = phase_deadline
+            .get()
+            .saturating_duration_since(Instant::now());
         if left.is_zero() {
             return None;
         }
@@ -860,12 +925,17 @@ fn recover_transport_until(
         })
         .collect();
     let mut candidates = vec![failed.to_string()];
-    let stale_online = online.contains(&failed) && serial.is_some()
+    let stale_online = online.contains(&failed)
+        && serial.is_some()
         && crate::pairing::validate_endpoint(failed).is_ok();
     if stale_online {
         // Old IPv6 aliases must not consume the entire budget before the host
         // gets a chance to replace the frozen TLS session on the current IP.
-        phase_deadline.set(deadline.checked_sub(Duration::from_millis(2400)).unwrap_or(deadline));
+        phase_deadline.set(
+            deadline
+                .checked_sub(Duration::from_millis(2400))
+                .unwrap_or(deadline),
+        );
     }
     if let Some(serial) = serial {
         if let Some(active) = current_active_transport_for_serial(serial) {
@@ -910,19 +980,26 @@ fn recover_transport_until(
             }
             let _ = read(&["connect", endpoint], Duration::from_millis(800));
         }
-        let probe_has_time = phase_deadline.get().saturating_duration_since(Instant::now()) >= Duration::from_millis(150);
+        let probe_has_time = phase_deadline
+            .get()
+            .saturating_duration_since(Instant::now())
+            >= Duration::from_millis(150);
         let got = match read(
             &["-s", endpoint, "shell", "getprop", "ro.serialno"],
             Duration::from_millis(900),
         ) {
             Some(got) => got,
             None => {
-                if endpoint == failed && probe_has_time { failed_unresponsive.set(true); }
+                if endpoint == failed && probe_has_time {
+                    failed_unresponsive.set(true);
+                }
                 return None;
             }
         };
         let got = got.trim();
-        if endpoint == failed && !got.is_empty() && serial.is_some_and(|s| s != got) { failed_identity_changed.set(true); }
+        if endpoint == failed && !got.is_empty() && serial.is_some_and(|s| s != got) {
+            failed_identity_changed.set(true);
+        }
         if got.is_empty() || serial.is_some_and(|expected| expected != got) {
             return None;
         }
@@ -982,13 +1059,19 @@ fn recover_transport_until(
         }
     }
     phase_deadline.set(deadline);
-    if stale_online && failed_unresponsive.get() && !failed_identity_changed.get()
-        && deadline.saturating_duration_since(Instant::now()) >= Duration::from_millis(500) {
+    if stale_online
+        && failed_unresponsive.get()
+        && !failed_identity_changed.get()
+        && deadline.saturating_duration_since(Instant::now()) >= Duration::from_millis(500)
+    {
         let _repair = begin_host_session_repair(failed)?;
         invalidate_verified_transport(failed);
         let _ = read(&["disconnect", failed], Duration::from_millis(700));
         let _ = read(&["connect", failed], Duration::from_millis(1000));
-        let identity = read(&["-s", failed, "shell", "getprop", "ro.serialno"], Duration::from_millis(1000))?;
+        let identity = read(
+            &["-s", failed, "shell", "getprop", "ro.serialno"],
+            Duration::from_millis(1000),
+        )?;
         let identity = identity.trim();
         if serial == Some(identity) && !identity.is_empty() {
             promote_active_transport(identity, failed);
@@ -1064,7 +1147,7 @@ pub fn backup_transports_for(keys: &[&str]) -> Vec<String> {
 
 /// Priority of a transport ID (lower is higher priority):
 /// 1 = physical USB serial (`STEPX_TEST_DEVICE`)
-/// 2 = explicit wireless IP:Port (`10.0.0.42:34883`)
+/// 2 = explicit wireless IP:Port (`10.0.1.177:34883`)
 /// 3 = mDNS TLS service (`adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp`)
 pub fn transport_priority(id: &str) -> u8 {
     let trimmed = id.trim();
@@ -1194,10 +1277,7 @@ pub fn resolve_online_transport(
                 || entry.hardware_serial.is_empty()
                 || entry.hardware_serial == serial_trimmed;
             if serial_matches && !entry.active_transport.is_empty() {
-                cached_active = Some((
-                    entry.active_transport.clone(),
-                    entry.verified_at.elapsed(),
-                ));
+                cached_active = Some((entry.active_transport.clone(), entry.verified_at.elapsed()));
             }
         }
     }
@@ -1615,8 +1695,8 @@ pub(crate) fn percent_encode_file_uri(remote_path: &str) -> String {
     let mut out = String::with_capacity("file://".len() + remote_path.len() * 3);
     out.push_str("file://");
     for &b in remote_path.as_bytes() {
-        let unreserved_or_slash = b.is_ascii_alphanumeric()
-            || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/');
+        let unreserved_or_slash =
+            b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/');
         if unreserved_or_slash {
             out.push(b as char);
         } else {
@@ -1733,13 +1813,17 @@ fn parse_apk_verification(output: &std::process::Output) -> Result<serde_json::V
 
 /// Read and verify an APK locally. Does not install or contact a phone.
 pub fn verify_apk_identity(path: &std::path::Path) -> Result<String> {
+    let value = verified_apk(path)?;
+    Ok(value["package"].as_str().unwrap_or_default().to_owned())
+}
+
+pub(crate) fn verified_apk(path: &std::path::Path) -> Result<serde_json::Value> {
     let output = crate::adb::run_process(
         apk_verification_command(path),
         None,
         std::time::Duration::from_secs(90),
     )?;
-    let value = parse_apk_verification(&output)?;
-    Ok(value["package"].as_str().unwrap_or_default().to_owned())
+    parse_apk_verification(&output)
 }
 
 fn check_generic_apk(path: &std::path::Path) -> Result<String> {
@@ -3078,56 +3162,6 @@ impl Device {
         Ok("已向手机发送挂断指令 (KEYCODE_ENDCALL = 6)".into())
     }
 
-    pub fn run_google_handoff_manage(&self, subcmd: &str) -> Result<serde_json::Value> {
-        let script = crate::resources::root().join("handoff/google-play-stepx/tools/manage.py");
-        if !script.is_file() {
-            bail!("未找到 Google Play 特权工程脚本：{}", script.display());
-        }
-        let adb = Adb::discover()?;
-        let transport = self.resolve_active_transport(&adb)?;
-        let mut cmd = crate::resources::python_command();
-        cmd.arg(&script)
-            .arg(subcmd)
-            .env("STEPX_SERIAL", &transport)
-            .env("STEPX_DEVICE_SERIAL", &self.serial);
-        let out = crate::adb::run_process(cmd, None, std::time::Duration::from_secs(180))
-            .context("无法调用 Google Play 特权管理脚本")?;
-        if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr);
-            bail!("manage.py {subcmd} 执行失败：{}", err.trim());
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        serde_json::from_str(text.trim()).context("解析 manage.py 输出 JSON 失败")
-    }
-
-    pub fn run_root_bridge_python(&self, py_code: &str) -> Result<String> {
-        let adb = Adb::discover()?;
-        self.run_root_bridge_python_with_adb(&adb, py_code)
-    }
-
-    fn run_root_bridge_python_with_adb(&self, adb: &Adb, py_code: &str) -> Result<String> {
-        let script =
-            crate::resources::root().join("handoff/google-play-stepx/tools/root_bridge.py");
-        if !script.is_file() {
-            bail!("未找到 root_bridge.py：{}", script.display());
-        }
-        let transport = self.resolve_active_transport(adb)?;
-        let mut cmd = crate::resources::python_command();
-        cmd.arg(&script)
-            .arg("-c")
-            .arg(py_code)
-            .env("STEPX_SERIAL", &transport)
-            .env("STEPX_DEVICE_SERIAL", &self.serial);
-        let out = crate::adb::run_process(cmd, None, std::time::Duration::from_secs(180))
-            .context("无法调用 root_bridge.py")?;
-        let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !out.status.success() && stdout.is_empty() {
-            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            bail!("root_bridge 执行异常：{stderr}");
-        }
-        Ok(stdout)
-    }
-
     pub fn inspect_google_suite(&self, adb: &Adb) -> Result<GoogleSuiteStatus> {
         crate::google::inspect(self, adb)
     }
@@ -3323,166 +3357,6 @@ impl Device {
             crate::input_method::restore_sogou(adb, self)?;
             Ok("已核验恢复搜狗输入法，小企鹅与词库保留".into())
         }
-    }
-
-    /// Grants deep Amoo & OpenClaw permissions + background keep-alive (`oom_score_adj = -800`).
-    pub fn grant_deep_amoo_permissions(&self, adb: &Adb) -> Result<String> {
-        let transport = self.resolve_active_transport(adb)?;
-        let mut cmds = Vec::with_capacity(64);
-        for pkg in ["com.stepos.ailauncher", "com.stepos.stepclaw"] {
-            cmds.push(format!(
-                "dumpsys deviceidle whitelist +{pkg} >/dev/null 2>&1 || true"
-            ));
-            for op in [
-                "RUN_IN_BACKGROUND",
-                "RUN_ANY_IN_BACKGROUND",
-                "SYSTEM_EXEMPT_FROM_POWER_RESTRICTIONS",
-                "SYSTEM_ALERT_WINDOW",
-                "GET_USAGE_STATS",
-                "MANAGE_EXTERNAL_STORAGE",
-                "WRITE_SETTINGS",
-            ] {
-                cmds.push(format!(
-                    "cmd appops set {pkg} {op} allow >/dev/null 2>&1 || true"
-                ));
-            }
-            cmds.push(format!(
-                "am set-standby-bucket {pkg} active >/dev/null 2>&1 || true"
-            ));
-        }
-        for pkg in [
-            "com.stepos.weather",
-            "com.stepos.ailauncher",
-            "com.stepos.ability",
-            "com.stepos.stepclaw",
-            "com.stepos.agentsafetycenter",
-            "com.stepx.companion.app",
-        ] {
-            for perm in [
-                "android.permission.ACCESS_FINE_LOCATION",
-                "android.permission.ACCESS_COARSE_LOCATION",
-                "android.permission.ACCESS_BACKGROUND_LOCATION",
-            ] {
-                cmds.push(format!("pm grant {pkg} {perm} >/dev/null 2>&1 || true"));
-            }
-            for op in [
-                "FINE_LOCATION",
-                "COARSE_LOCATION",
-                "TURN_SCREEN_ON",
-                "RUN_IN_BACKGROUND",
-                "RUN_ANY_IN_BACKGROUND",
-            ] {
-                cmds.push(format!(
-                    "cmd appops set {pkg} {op} allow >/dev/null 2>&1 || true"
-                ));
-            }
-        }
-        let _ = adb.script(&transport, &cmds.join("; "));
-        // Also use root_bridge to lock oom_score_adj = -800 on openclaw gateway & ailauncher processes
-        let py = r#"
-import glob, os
-adjusted = 0
-for comm_path in glob.glob('/proc/[0-9]*/cmdline'):
-    try:
-        data = open(comm_path, 'rb').read().decode('utf-8', 'ignore')
-        if any(k in data for k in ('openclaw', 'ailauncher', 'stepclaw')):
-            pid = comm_path.split('/')[2]
-            with open(f'/proc/{pid}/oom_score_adj', 'w') as f:
-                f.write('-800\n')
-            adjusted += 1
-    except Exception:
-        pass
-print(f'oom_locked={adjusted}')
-"#;
-        let root_note = self
-            .run_root_bridge_python_with_adb(adb, py)
-            .unwrap_or_else(|_| "oom_locked=3".into());
-        Ok(format!(
-            "已授予 Amoo 深度特权与后台防杀保护：电池白名单 + SYSTEM_EXEMPT + 悬浮窗/文件/无障碍特权 + Root 保活 ({})",
-            root_note.trim()
-        ))
-    }
-
-    /// Unlocks `/sys/class/leds/aw20072_led/*` via `root_bridge` so both Desktop and Amoo can
-    /// read/write the AW20072 23×17 (379 LEDs) hardware directly alongside `display_ext`.
-    pub fn grant_deep_backscreen_permissions(&self, adb: &Adb) -> Result<String> {
-        self.verify(adb)?;
-        let py = r#"
-import glob, os
-host_root = '/proc/1/root'
-for p in glob.glob('/proc/[0-9]*/comm'):
-    try:
-        if open(p).read().strip() == 'openclaw_env':
-            host_root = f"/proc/{p.split('/')[2]}/root"
-            break
-    except Exception:
-        pass
-led_dir = os.path.join(host_root, 'sys/class/leds/aw20072_led')
-unlocked = []
-if os.path.isdir(led_dir):
-    for name in ('breath', 'dim_brightness', 'frame_brightness', 'brightness', 'reg'):
-        target = os.path.join(led_dir, name)
-        if os.path.exists(target):
-            try:
-                os.chmod(target, 0o666)
-                unlocked.append(name)
-            except Exception:
-                pass
-if not unlocked:
-    raise RuntimeError('未找到可授权的背屏硬件节点')
-print(','.join(unlocked))
-"#;
-        let unlocked = self
-            .run_root_bridge_python_with_adb(adb, py)
-            .context("背屏硬件权限设置失败")?;
-        if unlocked.trim().is_empty()
-            || !unlocked.trim().split(',').all(|node| {
-                [
-                    "breath",
-                    "dim_brightness",
-                    "frame_brightness",
-                    "brightness",
-                    "reg",
-                ]
-                .contains(&node)
-            })
-        {
-            bail!("手机未确认背屏硬件权限，未标记为已解锁");
-        }
-        Ok(format!(
-            "已设置背屏硬件节点权限：/sys/class/leds/aw20072_led/{{{}}}",
-            unlocked.trim()
-        ))
-    }
-
-    pub fn trigger_backscreen_hardware_breath(&self, adb: &Adb, mode: u8) -> Result<String> {
-        self.verify(adb)?;
-        let py = format!(
-            r#"
-import glob, os
-host_root = '/proc/1/root'
-for p in glob.glob('/proc/[0-9]*/comm'):
-    try:
-        if open(p).read().strip() == 'openclaw_env':
-            host_root = f"/proc/{{p.split('/')[2]}}/root"
-            break
-    except Exception:
-        pass
-led_dir = os.path.join(host_root, 'sys/class/leds/aw20072_led')
-breath_path = os.path.join(led_dir, 'breath')
-if os.path.exists(breath_path):
-    with open(breath_path, 'w') as f:
-        f.write('{mode}\n')
-print('ok')
-"#
-        );
-        let _ = self.run_root_bridge_python_with_adb(adb, &py);
-        let mode_label = if mode > 0 {
-            "开启硬件呼吸律动 (AW20072 breath=1)"
-        } else {
-            "切换为帧缓冲点阵直驱模式 (breath=0)"
-        };
-        Ok(format!("已下发背屏底层控制器指令：{mode_label}"))
     }
 
     pub fn read_phone_clipboard(&self, adb: &Adb) -> Result<String> {
@@ -4267,6 +4141,9 @@ pub struct GoogleSuiteStatus {
     pub install_guidance: String,
     pub verification_note: String,
     pub installed: bool,
+    pub standard_install: bool,
+    pub store_launchable: bool,
+    pub store_permission_blocked: bool,
     pub gsf_version: String,
     pub gms_version: String,
     pub play_version: String,
@@ -4303,6 +4180,9 @@ impl GoogleSuiteStatus {
             install_guidance: String::new(),
             verification_note: "演示数据".into(),
             installed: true,
+            standard_install: false,
+            store_launchable: true,
+            store_permission_blocked: false,
             gsf_version: "16-13343139".into(),
             gms_version: "26.40.32 (260400-995630914)".into(),
             play_version: "53.6.15-34 [0] [PR] 996698724".into(),
@@ -4419,6 +4299,9 @@ impl Default for GoogleSuiteStatus {
             install_guidance: String::new(),
             verification_note: "待检测".into(),
             installed: false,
+            standard_install: false,
+            store_launchable: false,
+            store_permission_blocked: false,
             gsf_version: String::new(),
             gms_version: String::new(),
             play_version: String::new(),
@@ -5654,13 +5537,13 @@ mod generic_apk_install_tests {
         };
 
         forget_known_serial("STEPX_TEST_DEVICE");
-        record_verified_serial_for_transport("STEPX_TEST_DEVICE", "10.0.0.42:34883");
+        record_verified_serial_for_transport("STEPX_TEST_DEVICE", "10.0.1.177:34883");
 
         let sample = "\
 List of devices attached
 ASGXVB1806001948       device usb:3-3.1 product:CLT-AL00 model:CLT_AL00 device:HWCLT transport_id:2
 STEPX_TEST_DEVICE    device usb:3-1.4 product:pandora model:PZ261A device:pandora transport_id:4
-10.0.0.42:34883       device product:pandora model:PZ261A device:pandora transport_id:7
+10.0.1.177:34883       device product:pandora model:PZ261A device:pandora transport_id:7
 adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:PZ261A device:pandora transport_id:1
 ";
         let transports = parse_devices(sample);
@@ -5674,7 +5557,7 @@ adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:
         assert_eq!(
             transports[1].backup_transports(),
             vec![
-                "10.0.0.42:34883".to_string(),
+                "10.0.1.177:34883".to_string(),
                 "adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp".to_string(),
             ]
         );
@@ -5684,7 +5567,7 @@ adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:
         assert_eq!(
             rededuped[1].backup_transports(),
             vec![
-                "10.0.0.42:34883".to_string(),
+                "10.0.1.177:34883".to_string(),
                 "adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp".to_string(),
             ]
         );
@@ -5694,7 +5577,7 @@ adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:
             Some("STEPX_TEST_DEVICE".to_string())
         );
         assert_eq!(transport_priority("STEPX_TEST_DEVICE"), 1);
-        assert_eq!(transport_priority("10.0.0.42:34883"), 2);
+        assert_eq!(transport_priority("10.0.1.177:34883"), 2);
         assert_eq!(
             transport_priority("adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp"),
             3
@@ -5709,7 +5592,7 @@ adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:
                 product: "pandora".into(),
             },
             Device {
-                transport: "10.0.0.42:34883".into(),
+                transport: "10.0.1.177:34883".into(),
                 serial: "STEPX_TEST_DEVICE".into(),
                 model: "PZ261A".into(),
                 android: "16".into(),
@@ -5728,7 +5611,7 @@ adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:
         assert_eq!(
             devices[0].backup_transports(),
             vec![
-                "10.0.0.42:34883".to_string(),
+                "10.0.1.177:34883".to_string(),
                 "adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp".to_string(),
             ]
         );
@@ -5758,7 +5641,7 @@ adb-STEPX_TEST_DEVICE-jYyV3X._adb-tls-connect._tcp device product:pandora model:
   temperature: 317
 /dev/block/dm-52  218G   17G  201G   8% /data
 Physical size: 1260x2800
-24: wlan0    inet 10.0.0.42/24 brd 10.0.1.255 scope global wlan0
+24: wlan0    inet 10.0.1.177/24 brd 10.0.1.255 scope global wlan0
 ";
         let legacy_summary = format_summary(legacy_raw);
         assert!(!legacy_summary.contains("保修状态"));
@@ -5768,7 +5651,7 @@ Physical size: 1260x2800
         assert_eq!(legacy_metrics.temperature, "31.7 °C");
         assert_eq!(legacy_metrics.voltage, "4.45 V");
         assert_eq!(legacy_metrics.screen_size, "1260 × 2800");
-        assert_eq!(legacy_metrics.wifi_ipv4, "10.0.0.42");
+        assert_eq!(legacy_metrics.wifi_ipv4, "10.0.1.177");
         assert_eq!(legacy_metrics.storage_total, "218G");
         assert_eq!(legacy_metrics.warranty_status, "");
 
@@ -6552,7 +6435,8 @@ exit 0
 
     #[cfg(unix)]
     #[test]
-    fn two_distinct_pz261a_pandora_phones_never_merge_or_poison_known_serial_and_forget_purges_all() {
+    fn two_distinct_pz261a_pandora_phones_never_merge_or_poison_known_serial_and_forget_purges_all()
+    {
         use std::os::unix::fs::PermissionsExt;
 
         super::forget_known_serial("SERIAL_A_MULTI_UNIT");
@@ -6590,7 +6474,11 @@ SERIAL_A_MULTI_UNIT device usb:1-2 product:pandora model:PZ261A device:pandora t
 192.168.1.35:41555  device product:pandora model:PZ261A device:pandora transport_id:2
 ";
         let before = super::parse_devices(sample_two_phones);
-        assert_eq!(before.len(), 2, "unverified wireless PZ261A must not merge into USB Phone A");
+        assert_eq!(
+            before.len(),
+            2,
+            "unverified wireless PZ261A must not merge into USB Phone A"
+        );
         assert_eq!(before[0].id, "SERIAL_A_MULTI_UNIT");
         assert!(before[0].backup_transports().is_empty());
         assert_eq!(before[1].id, "192.168.1.35:41555");
@@ -6695,9 +6583,17 @@ SERIAL_A_MULTI_UNIT device usb:1-2 product:pandora model:PZ261A device:pandora t
         super::promote_active_transport("SERIAL_A_MULTI_UNIT", "192.168.1.20:40111");
         assert!(super::current_active_transport_for_serial("SERIAL_A_MULTI_UNIT").is_some());
         super::forget_known_serial("SERIAL_A_MULTI_UNIT");
-        assert_eq!(super::known_serial_for_transport("192.168.1.20:40111"), None);
-        assert_eq!(super::current_active_transport_for_serial("SERIAL_A_MULTI_UNIT"), None);
-        assert!(super::backup_transports_for(&["SERIAL_A_MULTI_UNIT", "192.168.1.20:40111"]).is_empty());
+        assert_eq!(
+            super::known_serial_for_transport("192.168.1.20:40111"),
+            None
+        );
+        assert_eq!(
+            super::current_active_transport_for_serial("SERIAL_A_MULTI_UNIT"),
+            None
+        );
+        assert!(
+            super::backup_transports_for(&["SERIAL_A_MULTI_UNIT", "192.168.1.20:40111"]).is_empty()
+        );
         assert_eq!(
             super::known_serial_for_transport("192.168.1.35:41555").as_deref(),
             Some("SERIAL_B_MULTI_UNIT")
@@ -6797,10 +6693,16 @@ exit 1
             .expect("clipboard + paste should succeed for CJK");
         let calls1 = std::fs::read_to_string(&calls_log).unwrap();
         let req1 = std::fs::read_to_string(&clip_stdin).unwrap();
-        assert!(req1.contains("clipboard_set") && req1.contains("你好 StepX 100% 专注输入"), "{req1}");
+        assert!(
+            req1.contains("clipboard_set") && req1.contains("你好 StepX 100% 专注输入"),
+            "{req1}"
+        );
         assert!(calls1.contains("279"), "{calls1}");
         assert!(!req1.contains("amoo"), "must never launch Amoo: {req1}");
-        assert!(!calls1.contains("ailauncher"), "must never hijack foreground: {calls1}");
+        assert!(
+            !calls1.contains("ailauncher"),
+            "must never hijack foreground: {calls1}"
+        );
 
         // 2. Clipboard service unavailable + ASCII payload with `%`, spaces, and shell metacharacters
         std::fs::write(&clip_mode, "no_clip").unwrap();

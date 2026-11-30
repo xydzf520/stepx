@@ -8,9 +8,9 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 pub const FPS: u32 = 12;
-pub const FRAME_COUNT: u32 = 468;
-pub const FRAME_WIDTH: usize = 960;
-pub const FRAME_HEIGHT: usize = 600;
+pub const FRAME_COUNT: u32 = 490;
+pub const FRAME_WIDTH: usize = 576;
+pub const FRAME_HEIGHT: usize = 768;
 pub const FRAME_ASSET: &str = "stepx-release-video-frame";
 const BYTES: &[u8] = include_bytes!(concat!(
     "../assets/release-notes/",

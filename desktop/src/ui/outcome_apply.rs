@@ -125,8 +125,6 @@ pub(super) enum Outcome {
     CompanionStatus(CompanionStatus, String),
     NeoStatus(stepx_companion::neo_agent::NeoStatus),
     SystemServices(Vec<SystemServiceInfo>, String),
-    DeepAmooGranted(String),
-    DeepBackScreenGranted(String),
     PhoneGallery(Vec<stepx_companion::toolbox::PhoneGalleryItem>, String),
     StepOsCalendarUpdated(Vec<stepx_companion::toolbox::PhoneCalendarEvent>, String),
     StepOsAlarmsUpdated(Vec<stepx_companion::toolbox::PhoneAlarmItem>, String),
@@ -1507,22 +1505,6 @@ impl Companion {
                     .map(|s| s.status_note.contains("当前默认"))
                     .unwrap_or(self.fcitx5_active);
                 self.system_services = services;
-                self.status = msg;
-            }
-            Outcome::DeepAmooGranted(msg) => {
-                self.deep_amoo_granted = true;
-                self.amoo_bg_keepalive = true;
-                // A successful grant script is not a fresh observation of four
-                // independent capabilities. The following inspection supplies
-                // each permission's actual/unknown state.
-                self.back_screen.stepos_suite.capability_evidence = Default::default();
-                self.back_screen.stepos_suite.checked = false;
-                self.back_screen.stepos_suite.last_action_note = msg.clone();
-                self.tools_feedback = Some((self.tool_page, msg.clone(), false));
-                self.status = msg;
-            }
-            Outcome::DeepBackScreenGranted(msg) => {
-                self.deep_backscreen_granted = true;
                 self.status = msg;
             }
             Outcome::PhoneGallery(items, msg) => {

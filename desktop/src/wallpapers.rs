@@ -3,17 +3,16 @@ use crate::adb::{checked_text, Adb};
 use anyhow::{ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::{
-    ffi::OsStr,
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
 
-const PACKAGE: &str = "com.stepx.wallpapers";
-const ACTIVITY: &str = "com.stepx.wallpapers/.WallpaperActivity";
-const IMPORT_URI: &str = "content://com.stepx.wallpapers.imports";
-const APK: &[u8] = include_bytes!("../assets/stepx-wallpapers.apk");
+const PACKAGE: &str = "com.stepx.companion.app";
+const ACTIVITY: &str = "com.stepx.companion.app/.WallpaperActivity";
+const IMPORT_URI: &str = "content://com.stepx.companion.app.wallpaper.imports";
+const APK: &[u8] = include_bytes!("../assets/stepx-companion.apk");
 pub const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
 
 pub struct Entry {
@@ -170,54 +169,62 @@ pub enum Launch<'a> {
     Local(&'a Path),
     Gallery,
     Live,
+    TimeOfDay,
     Home,
 }
 
-fn ensure_installed(adb: &Adb, device: &str, user: &str) -> Result<()> {
-    // Android verifies the signer on upgrade. Only send photos after checking the installed bytes.
-    let paths = adb
-        .shell(device, &["pm", "path", "--user", user, PACKAGE])
-        .unwrap_or_default();
-    let expected = format!("{:x}", Sha256::digest(APK));
-    if let Some(path) = paths
-        .lines()
-        .filter_map(|s| s.strip_prefix("package:"))
-        .find(|p| p.ends_with("/base.apk"))
-    {
-        if adb
-            .shell(device, &["sha256sum", path])?
-            .split_whitespace()
-            .next()
-            == Some(&expected)
-        {
-            return Ok(());
-        }
-    }
-    let mut file = tempfile::Builder::new().suffix(".apk").tempfile()?;
-    file.write_all(APK)?;
-    let apk = file.into_temp_path();
-    let args = [
-        OsStr::new("-s"),
-        OsStr::new(device),
-        OsStr::new("install"),
-        OsStr::new("-r"),
-        OsStr::new("--user"),
-        OsStr::new(user),
-        apk.as_os_str(),
-    ];
-    let output = adb.run_os_output_with_input(&args, None, Duration::from_secs(120))?;
-    let reply = checked_text(output).map_err(|error| {
-        if error.to_string().contains("INSTALL_FAILED_USER_RESTRICTED") {
-            error.context(
-                "手机限制安装壁纸组件。请在手机确认系统安装提示，并检查当前用户是否允许安装应用",
-            )
-        } else {
-            error.context("安装手机壁纸组件失败")
-        }
-    })?;
+fn require_companion_wallpapers(adb: &Adb, device: &str, user: &str) -> Result<()> {
+    let resolved = adb.shell(
+        device,
+        &[
+            "cmd",
+            "package",
+            "resolve-activity",
+            "--brief",
+            "--user",
+            user,
+            "-n",
+            ACTIVITY,
+        ],
+    )?;
     ensure!(
-        reply.lines().any(|s| s.trim() == "Success"),
-        "安装手机壁纸组件失败：{reply}"
+        resolved.lines().any(|line| line.trim() == ACTIVITY),
+        "请在「小工具 → StepX伴侣」安装或更新手机伴侣，再返回壁纸库"
+    );
+    Ok(())
+}
+
+fn verify_photo_recipient(adb: &Adb, device: &str, user: &str) -> Result<()> {
+    let paths = adb.shell(device, &["pm", "path", "--user", user, PACKAGE])?;
+    let base = paths
+        .lines()
+        .filter_map(|line| line.strip_prefix("package:"))
+        .find(|path| path.starts_with("/data/app/") && path.ends_with("/base.apk"))
+        .context("无法核对手机伴侣，未传送原图")?;
+    let expected = format!("{:x}", Sha256::digest(APK));
+    if adb
+        .shell(device, &["sha256sum", base])?
+        .split_whitespace()
+        .next()
+        == Some(&expected)
+    {
+        return Ok(());
+    }
+    // A newer or full companion build can differ byte-for-byte. Compare its
+    // verified signer with the APK built into the desktop client before upload.
+    let received = tempfile::Builder::new().suffix(".apk").tempfile()?;
+    let reference = tempfile::Builder::new().suffix(".apk").tempfile()?;
+    fs::write(reference.path(), APK)?;
+    adb.transfer(device, "pull", Path::new(base), received.path())?;
+    let trusted = crate::device::verified_apk(reference.path())?;
+    let installed = crate::device::verified_apk(received.path())?;
+    ensure!(
+        installed["package"] == PACKAGE
+            && installed["signers"]
+                .as_array()
+                .is_some_and(|signers| signers.len() == 1)
+            && trusted["signers"] == installed["signers"],
+        "手机伴侣签名与本机发行版不一致，未传送原图"
     );
     Ok(())
 }
@@ -279,16 +286,18 @@ pub fn open(adb: &Adb, device: &str, launch: Launch<'_>) -> Result<()> {
         .parse::<u32>()
         .context("无法识别手机当前用户")?
         .to_string();
-    ensure_installed(adb, device, &user)?;
+    require_companion_wallpapers(adb, device, &user)?;
     let local;
     let (mode, id) = match launch {
         Launch::Catalog(id) => ("catalog", Some(id)),
         Launch::Local(path) => {
+            verify_photo_recipient(adb, device, &user)?;
             local = import(adb, device, &user, path)?;
             ("local", Some(local.as_str()))
         }
         Launch::Gallery => ("gallery", None),
         Launch::Live => ("live", None),
+        Launch::TimeOfDay => ("time", None),
         Launch::Home => ("home", None),
     };
     // CLEAR_TOP | SINGLE_TOP delivers the new photo when the picker task already exists.

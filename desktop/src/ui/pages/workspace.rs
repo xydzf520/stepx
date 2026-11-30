@@ -2443,26 +2443,10 @@ impl Companion {
                                 self.heading("OpenClaw 网关与技能管理"),
                             ],
                         ),
-                        self.pill_badge(
-                            if self.amoo_bg_keepalive {
-                                "后台保活已开启"
-                            } else {
-                                "按需唤醒"
-                            },
-                            if self.amoo_bg_keepalive {
-                                p.success_text
-                            } else {
-                                p.text2
-                            },
-                            if self.amoo_bg_keepalive {
-                                p.success_soft
-                            } else {
-                                p.surface
-                            },
-                        ),
+                        self.pill_badge("按需唤醒", p.text2, p.surface),
                     ),
                     self.text(
-                        "直接在当前工作区刷新手机端 OpenClaw 网关、同步宿主技能包，或切换后台常驻唤醒锁：",
+                        "刷新手机端网关、管理技能，或在手机应用设置中调整电池策略。",
                         CAPTION,
                         p.text2,
                     ),
@@ -2500,12 +2484,8 @@ impl Companion {
                         ),
                         self.button(
                             "workspace-toggle-wakelock",
-                            if self.amoo_bg_keepalive {
-                                "关闭后台唤醒锁"
-                            } else {
-                                "开启后台唤醒锁"
-                            },
-                            Action::AmooToggleBgKeepAlive,
+                            "手机后台设置",
+                            Action::OpenAmooAppSettings,
                             Btn::Ghost,
                         ),
                         self.button(

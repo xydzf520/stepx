@@ -22,14 +22,14 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService files=Executors.newSingleThreadExecutor();
     private final ExecutorService statusWorker=Executors.newSingleThreadExecutor();
-    private CompanionUi design;
+    private CompanionUi design; private PhoneAppStoreUi appStoreUi;
     private ProgressBar loadingLine; private Runnable loadingReveal;
     private void endLoading(){if(loadingReveal!=null)ui.removeCallbacks(loadingReveal);if(loadingLine!=null)loadingLine.setVisibility(View.INVISIBLE);}
     private EditText taskInput; private TextView taskReadiness,taskBadge,taskMetrics,taskGoal,homeStatus,homeComputer,homeHint,homeTask,homeWork;
     private LinearLayout taskSteps,taskHistory,taskDock,composeCard,liveCard; private ScrollView pageScroll; private Button taskDetails;
     private String taskDraft="",lastTaskRender="",lastHistoryRender="";
     private JSONObject lastAgent=new JSONObject(); private boolean refreshPending;
-    private int pageGeneration,historyOrigin=3,connectionOrigin=0;
+    private int pageGeneration,historyOrigin=3,connectionOrigin=3,detailOrigin=3;
     private TransferStore.Link cachedLink=new TransferStore.Link("","电脑",false);
     private final int ink=CompanionUi.INK,secondary=CompanionUi.MUTED,line=CompanionUi.LINE,green=CompanionUi.GREEN;
     private LinearLayout header; private TextView historyTitle; private final Map<String,TextView> permissionLabels=new HashMap<>();
@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private LinearLayout card(LinearLayout p,int top){LinearLayout v=column();v.setPadding(dp(16),dp(16),dp(16),dp(16));v.setBackground(surface(Color.WHITE,line,12));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(top);p.addView(v,lp);return v;}
     private Button button(LinearLayout p,String title,boolean primary,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(15);b.setTextColor(primary?Color.WHITE:ink);b.setBackgroundTintList(null);b.setBackground(surface(primary?ink:Color.WHITE,primary?0:line,12));b.setPadding(dp(12),dp(8),dp(12),dp(8));b.setMinHeight(dp(48));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);p.addView(b,lp);design.styleButton(b,primary);b.setOnClickListener(v->action.run());return b;}
     private LinearLayout page(String title,String subtitle){ScrollView scroll=new ScrollView(this);pageScroll=scroll;scroll.setFillViewport(true);scroll.setClipToPadding(false);LinearLayout page=column();page.setPadding(dp(16),dp(20),dp(16),dp(24));if(tab<4)heading(page,title,0).setTextSize(21);if(!subtitle.isEmpty())text(page,subtitle,13,secondary,6);scroll.addView(page);content.addView(scroll,new FrameLayout.LayoutParams(-1,-1));return page;}
-    @Override public void onCreate(Bundle saved){super.onCreate(saved);design=new CompanionUi(this);store=new TransferStore(this);taskDraft=getSharedPreferences("phone_ui",0).getString("taskDraft","");if(saved!=null){tab=saved.getInt("tab",0);historyOrigin=saved.getInt("historyOrigin",3);connectionOrigin=saved.getInt("connectionOrigin",0);taskDraft=saved.getString("taskDraft",taskDraft);transferDirection=saved.getInt("direction",0);try{String id=saved.getString("savingId");if(id!=null)saving=store.get(saved.getString("savingDirection"),id);String target=saved.getString("targetId");if(target!=null)selectedComputer=new TransferStore.Link(target,saved.getString("targetName","电脑"),true);}catch(Exception ignored){}}
+    @Override public void onCreate(Bundle saved){super.onCreate(saved);design=new CompanionUi(this);appStoreUi=new PhoneAppStoreUi(this,design);store=new TransferStore(this);taskDraft=getSharedPreferences("phone_ui",0).getString("taskDraft","");if(saved!=null){tab=saved.getInt("tab",0);historyOrigin=saved.getInt("historyOrigin",3);connectionOrigin=saved.getInt("connectionOrigin",3);detailOrigin=saved.getInt("detailOrigin",3);taskDraft=saved.getString("taskDraft",taskDraft);transferDirection=saved.getInt("direction",0);try{String id=saved.getString("savingId");if(id!=null)saving=store.get(saved.getString("savingDirection"),id);String target=saved.getString("targetId");if(target!=null)selectedComputer=new TransferStore.Link(target,saved.getString("targetName","电脑"),true);}catch(Exception ignored){}}
         LinearLayout root=column();root.setBackgroundColor(CompanionUi.BG);root.setOnApplyWindowInsetsListener((v,insets)->{Insets b=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime());v.setPadding(b.left,b.top,b.right,b.bottom);return insets;});
         header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(12),dp(4),dp(16),dp(4));header.setMinimumHeight(dp(56));header.setBackgroundColor(Color.WHITE);root.addView(header);
         content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));navigation=new LinearLayout(this);navigation.setPadding(dp(12),dp(6),dp(12),dp(6));navigation.setBackgroundColor(Color.WHITE);root.addView(navigation,new LinearLayout.LayoutParams(-1,dp(64)));setContentView(root);root.requestApplyInsets();
@@ -59,38 +59,93 @@ public final class MainActivity extends Activity {
         AutoConnectService.resume(this);showTab(tab);
     }
     private void showTab(int next){
-        endLoading();CompanionMotion.stop(content);rememberDraft();hostSurface(false);if(next==8&&tab<4)historyOrigin=tab;if(next==4&&tab<4)connectionOrigin=tab;tab=next;pageGeneration++;content.removeAllViews();navigation.removeAllViews();linkTitle=linkHint=connectionFoot=transferHint=amooState=gameState=notice=null;guiState=taskReadiness=taskBadge=taskMetrics=taskGoal=homeStatus=homeComputer=homeHint=homeTask=homeWork=null;guiStart=guiPause=guiResume=guiStop=taskDetails=homeScan=connScan=null;taskInput=null;taskSteps=taskHistory=taskDock=composeCard=liveCard=null;pageScroll=null;send=null;amooSwitch=null;transferList=null;historyTitle=null;permissionLabels.clear();lastListing=lastTaskRender=lastHistoryRender="";
+        endLoading();CompanionMotion.stop(content);rememberDraft();hostSurface(false);if(next>=4&&tab<4)detailOrigin=tab;if(next==8&&tab!=8)historyOrigin=tab;if(next==4&&tab!=4)connectionOrigin=tab;tab=next;pageGeneration++;content.removeAllViews();navigation.removeAllViews();linkTitle=linkHint=connectionFoot=transferHint=amooState=gameState=notice=null;guiState=taskReadiness=taskBadge=taskMetrics=taskGoal=homeStatus=homeComputer=homeHint=homeTask=homeWork=null;guiStart=guiPause=guiResume=guiStop=taskDetails=homeScan=connScan=null;taskInput=null;taskSteps=taskHistory=taskDock=composeCard=liveCard=null;pageScroll=null;send=null;amooSwitch=null;transferList=null;historyTitle=null;permissionLabels.clear();lastListing=lastTaskRender=lastHistoryRender="";
         updateHeader();
-        String[] labels={"首页","文件","设置","任务"};int[] icons={UiGlyph.HOME,UiGlyph.FOLDER,UiGlyph.SETTINGS,UiGlyph.TASK};
-        for(int i:new int[]{0,3,1,2}){final int index=i;boolean active=tab==i||parentTab(tab)==i;TextView item=new TextView(this);item.setText(labels[i]);item.setContentDescription(labels[i]);item.setTextSize(11);item.setGravity(Gravity.CENTER);item.setTextColor(active?ink:secondary);item.setCompoundDrawablePadding(dp(4));UiGlyph glyph=new UiGlyph(icons[i],active?ink:secondary);glyph.setBounds(0,0,dp(22),dp(22));item.setCompoundDrawables(null,glyph,null,null);item.setBackground(design.touch(active?0xfff1f1f4:Color.WHITE,0,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.leftMargin=dp(4);lp.rightMargin=dp(4);navigation.addView(item,lp);item.setOnClickListener(v->{if(tab!=index)showTab(index);});}
-        if(tab==3)taskPage();else if(tab==0)homePage();else if(tab==4)connectionPage();else if(tab==5)backscreenPage();else if(tab==1)filesPage();else if(tab==6)permissionsPage();else if(tab==7)backgroundPage();else if(tab==8)historyPage();else if(tab==9)aboutPage();else if(tab==10)integrationPage();else settingsPage();
+        String[] labels={"应用","壁纸","搜索","我的"};int[] icons={UiGlyph.SCREEN,UiGlyph.IMAGE,UiGlyph.SCAN,UiGlyph.HOME};int root=rootTab(tab);
+        for(int i=0;i<4;i++){final int index=i;boolean active=root==i;TextView item=new TextView(this);item.setText(labels[i]);item.setContentDescription(labels[i]);item.setTextSize(11);item.setGravity(Gravity.CENTER);item.setTextColor(active?ink:secondary);item.setCompoundDrawablePadding(dp(4));UiGlyph glyph=new UiGlyph(icons[i],active?ink:secondary);glyph.setBounds(0,0,dp(22),dp(22));item.setCompoundDrawables(null,glyph,null,null);item.setBackground(design.touch(active?0xfff1f1f4:Color.WHITE,0,8));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.leftMargin=dp(4);lp.rightMargin=dp(4);navigation.addView(item,lp);item.setOnClickListener(v->{if(tab!=index)showTab(index);});}
+        if(tab==3)minePage();else if(tab==0)appsPage();else if(tab==1)wallpaperPage();else if(tab==2)searchPage();else if(tab==4)connectionPage();else if(tab==5)backscreenPage();else if(tab==6)permissionsPage();else if(tab==7)backgroundPage();else if(tab==8)historyPage();else if(tab==9)aboutPage();else if(tab==10)integrationPage();else if(tab==11)taskPage();else if(tab==12)filesPage();else appsPage();
         loadingLine=CompanionMotion.progress(this);FrameLayout.LayoutParams progressLayout=new FrameLayout.LayoutParams(-1,dp(3),Gravity.TOP);content.addView(loadingLine,progressLayout);
         final int g=pageGeneration;loadingReveal=()->{if(resumed&&g==pageGeneration&&loadingLine!=null)loadingLine.setVisibility(View.VISIBLE);};ui.postDelayed(loadingReveal,150);CompanionMotion.enter(pageScroll==null?content:pageScroll);refresh();
     }
-    private int parentTab(int page){return page==4?connectionOrigin:page==5?0:page==8?historyOrigin:page>=6?2:-1;}
+    private int parentTab(int page){return page==4?connectionOrigin:page==8?historyOrigin:page>=4?detailOrigin:-1;}
+    private int rootTab(int page){int current=page;for(int depth=0;depth<8;depth++){if(current>=0&&current<4)return current;if(current==4)current=connectionOrigin;else if(current==8)current=historyOrigin;else if(current>=4)current=detailOrigin;else return 3;}return 3;}
+    private void backFromDetail(){int parent=parentTab(tab);showTab(parent>=0&&parent!=tab?parent:3);}
     private void updateHeader(){
         header.removeAllViews();boolean detail=tab>=4;
-        if(detail){ImageButton back=new ImageButton(this);back.setImageDrawable(new UiGlyph(UiGlyph.BACK,ink));back.setContentDescription("返回");back.setPadding(dp(12),dp(12),dp(12),dp(12));back.setBackground(design.touch(Color.WHITE,0,8));header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));back.setOnClickListener(v->showTab(parentTab(tab)));}
+        if(detail){ImageButton back=new ImageButton(this);back.setImageDrawable(new UiGlyph(UiGlyph.BACK,ink));back.setContentDescription("返回");back.setPadding(dp(12),dp(12),dp(12),dp(12));back.setBackground(design.touch(Color.WHITE,0,8));header.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));back.setOnClickListener(v->backFromDetail());}
         else {ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(26),dp(26));ip.leftMargin=dp(4);ip.rightMargin=dp(12);header.addView(icon,ip);}
-        String[] titles={"StepX伴侣","StepX伴侣","StepX伴侣","StepX伴侣","连接管理","背屏与游戏","权限与服务","后台协作","任务记录","关于伴侣","Amoo 委派"};
-        TextView title=new TextView(this);title.setText(titles[tab]);title.setTextSize(17);title.setTypeface(CompanionUi.MEDIUM);title.setTextColor(ink);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        String[] titles={"应用","壁纸","搜索","我的","连接管理","背屏与游戏","权限与服务","后台协作","任务记录","关于伴侣","Amoo 委派","手机任务","文件互传"};
+        TextView title=new TextView(this);title.setText(tab>=0&&tab<titles.length?titles[tab]:"应用");title.setTextSize(17);title.setTypeface(CompanionUi.MEDIUM);title.setTextColor(ink);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
     }
     private LinearLayout group(LinearLayout p,String title){if(!title.isEmpty())text(p,title,12,secondary,20);LinearLayout c=card(p,8);c.setPadding(dp(12),0,dp(12),0);return c;}
     private void row(LinearLayout p,int icon,String title,String detail,Runnable action){if(p.getChildCount()>0){View divider=new View(this);divider.setBackgroundColor(line);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));lp.leftMargin=dp(40);p.addView(divider,lp);}design.row(p,icon,title,detail,action);}
     private boolean guiCommandPending,officialSkillPending;
-    private void homePage(){
-        LinearLayout p=page("首页","");LinearLayout hero=card(p,12);
-        homeStatus=text(hero,"正在检查连接…",12,secondary,0);homeComputer=heading(hero,"连接你的电脑",6);
+    private void appsPage(){
+        LinearLayout p=page("应用","精选应用排行、分类浏览与系统确认安装。");
+        appStoreUi.attach(p);
+    }
+    private void openWallpaper(String mode,String id){Intent intent=new Intent(this,WallpaperActivity.class);if(mode!=null)intent.putExtra("mode",mode);if(id!=null)intent.putExtra("id",id);startActivity(intent);}
+    private void wallpaperPage(){
+        LinearLayout p=page("壁纸","原生入口仪表盘；选择后进入现有壁纸库。");
+        LinearLayout browse=group(p,"图库与照片");row(browse,UiGlyph.IMAGE,"在线图库","打开壁纸库首页，首项即可浏览在线图库",()->openWallpaper(null,null));row(browse,UiGlyph.UPLOAD,"手机照片","从手机相册选择一张图片",()->openWallpaper("gallery",null));
+        LinearLayout live=group(p,"动态壁纸");row(live,UiGlyph.VIDEO,"极光山峦","系统预览并应用极光动态壁纸",()->openWallpaper("live",null));row(live,UiGlyph.CLOCK,"动态时辰","随时间变化的时辰动态壁纸",()->openWallpaper("time",null));
+        LinearLayout featured=group(p,"精选壁纸");for(String id:WallpaperCatalog.ids())row(featured,UiGlyph.IMAGE,WallpaperCatalog.title(id),WallpaperCatalog.credit(id),()->openWallpaper("catalog",id));
+    }
+    private static final class FeatureEntry{
+        final int icon;final String title,detail,keywords;final Runnable action;
+        FeatureEntry(int icon,String title,String detail,String keywords,Runnable action){this.icon=icon;this.title=title;this.detail=detail;this.keywords=keywords;this.action=action;}
+    }
+    private List<FeatureEntry> featureEntries(){
+        List<FeatureEntry> entries=new ArrayList<>();
+        entries.add(new FeatureEntry(UiGlyph.SCREEN,"应用","应用商店入口","应用 商店 app apps store",()->showTab(0)));
+        entries.add(new FeatureEntry(UiGlyph.IMAGE,"壁纸","在线图库、手机照片与动态壁纸","壁纸 图片 照片 在线图库 极光 时辰 wallpaper image photo",()->showTab(1)));
+        entries.add(new FeatureEntry(UiGlyph.TASK,"手机任务","输入目标，由 GUI Agent 看屏操作","手机任务 任务 gui agent 看屏 自动化 task phone",()->showTab(11)));
+        entries.add(new FeatureEntry(UiGlyph.FOLDER,"文件互传","与已连接的电脑互传文件","文件 互传 传输 发送 接收 file files transfer",()->showTab(12)));
+        entries.add(new FeatureEntry(UiGlyph.FOLDER,"存储扩容","原件存电脑，手机保留文件入口","存储 扩容 空间 文件 expansion storage",()->startActivity(new Intent(this,ExpansionActivity.class))));
+        entries.add(new FeatureEntry(UiGlyph.COMPUTER,"连接管理","扫码、USB、无线与自动重连","连接 管理 扫码 usb 无线 自动重连 connection pairing",()->showTab(4)));
+        entries.add(new FeatureEntry(UiGlyph.SHIELD,"权限与服务","看屏、通知同步、扫码与背屏","权限 服务 看屏 通知 扫码 permission service",()->showTab(6)));
+        entries.add(new FeatureEntry(UiGlyph.MODEL,"模型设置","API、密钥与应用范围","模型 设置 api key 密钥 model settings",this::openModelSettings));
+        entries.add(new FeatureEntry(UiGlyph.SCREEN,"背屏与游戏","三敲启动，倾斜手机游玩","背屏 游戏 三敲 像素 back screen game",()->showTab(5)));
+        entries.add(new FeatureEntry(UiGlyph.HOME,"关于伴侣","版本、项目说明与执行器来源","关于 伴侣 版本 about version",()->showTab(9)));
+        entries.add(new FeatureEntry(UiGlyph.COMPUTER,"任务与成果","电脑处理进度与已送达成果","任务 成果 电脑 amoo work desktop",()->startActivity(new Intent(this,DesktopWorkActivity.class))));
+        entries.add(new FeatureEntry(UiGlyph.STUDIO,"Studio","电脑推送的作品与官网项目","studio 作品 项目 官网",()->startActivity(new Intent(this,StudioActivity.class))));
+        entries.add(new FeatureEntry(UiGlyph.COMPUTER,"后台协作","管理电脑连接期间的 Amoo 任务","后台 协作 amoo 熄屏 background",()->showTab(7)));
+        entries.add(new FeatureEntry(UiGlyph.CLOCK,"任务记录","查看历史与管理本机记录","任务记录 历史 清空 history",()->showTab(8)));
+        entries.add(new FeatureEntry(UiGlyph.LINK,"Amoo 委派","实验接入与实际可用状态","amoo 委派 mcp 技能 integration",()->showTab(10)));
+        entries.add(new FeatureEntry(UiGlyph.SCAN,"扫码连接","配对这台手机与电脑","扫码 连接 配对 scan pair qrcode",()->startActivity(new Intent(this,PairingActivity.class))));
+        entries.add(new FeatureEntry(UiGlyph.SETTINGS,"显示设置","减少动态效果，位于我的页面","显示 设置 动态效果 motion display",()->showTab(3)));
+        return entries;
+    }
+    private void renderFeatureSearch(LinearLayout results,List<FeatureEntry> entries,String query){
+        results.removeAllViews();String needle=query.trim().toLowerCase(Locale.ROOT);List<FeatureEntry> matches=new ArrayList<>();
+        for(FeatureEntry entry:entries){String haystack=(entry.title+" "+entry.detail+" "+entry.keywords).toLowerCase(Locale.ROOT);if(needle.isEmpty()||haystack.contains(needle))matches.add(entry);}
+        if(matches.isEmpty()){LinearLayout empty=card(results,16);heading(empty,"没有找到相关功能",0);text(empty,"换个关键词试试，例如“壁纸”“文件”“模型”或“连接”。",14,secondary,8);return;}
+        LinearLayout list=group(results,needle.isEmpty()?"全部功能":"搜索结果");for(FeatureEntry entry:matches)row(list,entry.icon,entry.title,entry.detail,entry.action);
+    }
+    private void searchPage(){
+        LinearLayout p=page("搜索","输入关键词，快速打开手机功能。");
+        LinearLayout box=card(p,12);EditText input=new EditText(this);input.setTextSize(15);input.setTextColor(ink);input.setHintTextColor(secondary);input.setHint("搜索：应用、壁纸、文件、模型…");input.setContentDescription("搜索功能");input.setSingleLine(true);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);input.setPadding(dp(12),0,dp(12),0);input.setBackground(surface(CompanionUi.SURFACE,line,8));UiGlyph.attach(input,UiGlyph.SCAN,secondary,dp(18));box.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));
+        List<FeatureEntry> entries=featureEntries();LinearLayout results=column();p.addView(results);
+        input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence v,int a,int c,int f){}public void onTextChanged(CharSequence v,int a,int b,int c){renderFeatureSearch(results,entries,v.toString());}public void afterTextChanged(android.text.Editable e){}});
+        renderFeatureSearch(results,entries,"");
+    }
+    private void minePage(){
+        LinearLayout p=page("我的","连接、任务、文件与设备设置集中在这里。");
+        LinearLayout hero=card(p,12);text(hero,"连接状态",12,secondary,0);homeStatus=text(hero,"正在检查连接…",12,secondary,4);homeComputer=heading(hero,"连接你的电脑",6);
         homeHint=text(hero,"连接后，在电脑使用 Amoo、文件与手机工具。",13,secondary,8);
         homeScan=button(hero,"扫码连接",true,()->startActivity(new Intent(this,PairingActivity.class)));UiGlyph.attach(homeScan,UiGlyph.SCAN,Color.WHITE,dp(18));
         row(hero,UiGlyph.COMPUTER,"连接管理","自动重连、USB 与无线配对",()->showTab(4));
-        LinearLayout work=card(p,16);heading(work,"接着处理",0);homeWork=text(work,"正在读取任务与成果…",14,secondary,8);homeWork.setMaxLines(4);homeWork.setEllipsize(android.text.TextUtils.TruncateAt.END);button(work,"任务与成果",true,()->startActivity(new Intent(this,DesktopWorkActivity.class)));text(work,"手机选资料，电脑处理；回到手机查看进度和已送达成果。",12,secondary,8);
-        LinearLayout agent=group(p,"手机独立执行");row(agent,UiGlyph.TASK,"手机任务","输入目标，由 GUI Agent 看屏操作",()->showTab(3));homeTask=text(agent,"正在检查任务状态…",12,secondary,0);homeTask.setPadding(dp(40),0,0,dp(12));homeTask.setMaxLines(2);homeTask.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout tools=group(p,"更多工具");row(tools,UiGlyph.FOLDER,"存储扩容","原件存电脑 · 手机保留文件入口",()->startActivity(new Intent(this,ExpansionActivity.class)));row(tools,UiGlyph.STUDIO,"Studio 作品","打开电脑推送的作品与官网项目",()->startActivity(new Intent(this,StudioActivity.class)));row(tools,UiGlyph.SCREEN,"背屏与游戏","三敲启动，倾斜手机游玩",()->showTab(5));
+        LinearLayout work=card(p,16);heading(work,"任务与成果",0);homeWork=text(work,"正在读取任务与成果…",14,secondary,8);homeWork.setMaxLines(4);homeWork.setEllipsize(android.text.TextUtils.TruncateAt.END);button(work,"打开任务与成果",true,()->startActivity(new Intent(this,DesktopWorkActivity.class)));text(work,"手机选资料，电脑处理；回到手机查看进度和已送达成果。",12,secondary,8);
+        LinearLayout agent=group(p,"手机任务");row(agent,UiGlyph.TASK,"手机任务","输入目标，由 GUI Agent 看屏操作",()->showTab(11));homeTask=text(agent,"正在检查任务状态…",12,secondary,0);homeTask.setPadding(dp(40),0,0,dp(12));homeTask.setMaxLines(2);homeTask.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout tools=group(p,"文件与创作");row(tools,UiGlyph.FOLDER,"文件互传","与已连接的电脑互传文件",()->showTab(12));row(tools,UiGlyph.FOLDER,"存储扩容","原件存电脑 · 手机保留文件入口",()->startActivity(new Intent(this,ExpansionActivity.class)));row(tools,UiGlyph.STUDIO,"Studio","打开电脑推送的作品与官网项目",()->startActivity(new Intent(this,StudioActivity.class)));row(tools,UiGlyph.IMAGE,"壁纸","在线图库、手机照片与动态壁纸",()->showTab(1));row(tools,UiGlyph.SCREEN,"背屏与游戏","三敲启动，倾斜手机游玩",()->showTab(5));
+        LinearLayout services=group(p,"权限与协作");row(services,UiGlyph.SHIELD,"权限与服务","看屏、通知同步、扫码与背屏",()->showTab(6));row(services,UiGlyph.COMPUTER,"后台协作","管理电脑连接期间的 Amoo 任务",()->showTab(7));row(services,UiGlyph.MODEL,"模型设置","API、密钥与应用范围",this::openModelSettings);row(services,UiGlyph.LINK,"Amoo 委派","实验接入 · 查看实际可用状态",()->showTab(10));
+        LinearLayout look=group(p,"显示设置");look.setPadding(dp(12),0,dp(12),dp(14));Switch motion=new Switch(this);motion.setText("减少动态效果");motion.setTextColor(ink);motion.setTextSize(15);motion.setMinHeight(dp(52));motion.setChecked(getSharedPreferences("phone_ui",0).getBoolean("reduced_motion",false));look.addView(motion);text(look,"关闭页面过渡，加载时使用静态提示。",13,secondary,4);
+        motion.setOnCheckedChangeListener((v,on)->{motion.setOnCheckedChangeListener(null);motion.setChecked(!on);new AlertDialog.Builder(this).setTitle("保存显示设置？").setMessage("仅影响这台手机的伴侣界面。减少动态效果："+(on?"开启":"关闭")+"。确认后立即生效。").setNegativeButton("取消",(d,w)->showTab(3)).setOnCancelListener(d->showTab(3)).setPositiveButton("保存并应用",(d,w)->{getSharedPreferences("phone_ui",0).edit().putBoolean("reduced_motion",on).apply();if(on)CompanionMotion.stop(content);toast("显示设置已保存");showTab(3);}).show();});
+        LinearLayout app=group(p,"记录与关于");row(app,UiGlyph.CLOCK,"任务记录","查看历史与管理本机记录",()->showTab(8));row(app,UiGlyph.HOME,"关于伴侣","版本 "+version()+" · 项目说明",()->showTab(9));
     }
     private Button twoButton(LinearLayout row,String label,int icon,boolean primary,Runnable action){LinearLayout cell=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(row.getChildCount()>0)lp.leftMargin=dp(8);row.addView(cell,lp);Button b=button(cell,label,primary,action);UiGlyph.attach(b,icon,primary?Color.WHITE:ink,dp(18));return b;}
     private void taskPage(){
-        LinearLayout p=page("任务","由手机看屏执行，随时暂停或接管。");
+        LinearLayout p=page("手机任务","由手机看屏执行，随时暂停或接管。");
         LinearLayout compose=card(p,16);composeCard=compose;
         taskInput=new EditText(this);taskInput.setTextSize(14);taskInput.setTextColor(ink);taskInput.setHintTextColor(secondary);taskInput.setHint("例如：打开设置，查看 Android 版本");taskInput.setGravity(Gravity.TOP);taskInput.setMinLines(3);taskInput.setMaxLines(6);taskInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);taskInput.setPadding(dp(12),dp(12),dp(12),dp(12));taskInput.setBackground(surface(CompanionUi.SURFACE,line,8));LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.topMargin=dp(12);compose.addView(taskInput,ip);taskInput.setText(taskDraft);
         taskInput.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence v,int a,int c,int f){}public void onTextChanged(CharSequence v,int a,int b,int c){taskDraft=v.toString();updateGuiControls();}public void afterTextChanged(android.text.Editable e){}});
@@ -101,7 +156,7 @@ public final class MainActivity extends Activity {
                 .setSingleChoiceItems(new String[]{"手机前台 · 可直接看到操作","后台虚拟屏 · 系统 MDI（测试）"},background?1:0,(dialog,which)->{
                     dialog.dismiss();new AlertDialog.Builder(this).setTitle(which==1?"使用后台虚拟屏":"使用手机前台")
                     .setMessage(which==1?"应用会在系统虚拟屏中运行；同一应用可能被迁入虚拟屏。手机需要保持解锁，截图仍发送到你配置的模型。需要系统 MDI 服务，结束后自动回收。此选择也用于电脑和 Amoo 委派的任务。":"后续任务会操作手机当前屏幕。")
-                    .setNegativeButton("取消",null).setPositiveButton("确认使用",(d,w)->statusWorker.execute(()->{try{NeoAgent.executionMode(this,which==1?"background":"foreground");ui.post(()->{if(!destroyed)showTab(3);});}catch(Exception e){ui.post(()->toast(e.getMessage()));}})).show();}).setNegativeButton("取消",null).show());
+                    .setNegativeButton("取消",null).setPositiveButton("确认使用",(d,w)->statusWorker.execute(()->{try{NeoAgent.executionMode(this,which==1?"background":"foreground");ui.post(()->{if(!destroyed)showTab(11);});}catch(Exception e){ui.post(()->toast(e.getMessage()));}})).show();}).setNegativeButton("取消",null).show());
         }
         guiStart=button(compose,"开始任务",true,this::startTask);UiGlyph.attach(guiStart,UiGlyph.PLAY,Color.WHITE,dp(18));
         taskReadiness=text(compose,"正在检查执行器…",12,secondary,10);
@@ -119,7 +174,7 @@ public final class MainActivity extends Activity {
         JSONObject result=value.optJSONObject("result");String phase=value.optString("phase");
         String detail=NeoPolicy.statusText(phase,result!=null&&result.optBoolean("verified"),result!=null&&result.optBoolean("phoneStopped"),value.optString("progress"));
         TextView body=new TextView(this);body.setPadding(dp(22),dp(12),dp(22),dp(12));body.setTextSize(15);body.setTextColor(ink);body.setTextIsSelectable(true);body.setText(value.optString("goal","尚未发起任务")+"\n\n"+detail+"\n\n"+"执行器反馈：\n"+value.optString("progress")+"\n\n模型："+value.optString("model","未配置")+"\n执行动作 "+value.optInt("actions")+" · 看屏 "+value.optInt("screenshots")+" · 模型调用 "+value.optInt("modelCalls"));ScrollView scroll=new ScrollView(this);scroll.addView(body);
-        new AlertDialog.Builder(this).setTitle("任务详情").setView(scroll).setNegativeButton("关闭",null).setPositiveButton("再次编辑",(d,w)->{String goal=value.optString("goal");if(tab!=3)showTab(3);fillTask(goal);}).show();
+        new AlertDialog.Builder(this).setTitle("任务详情").setView(scroll).setNegativeButton("关闭",null).setPositiveButton("再次编辑",(d,w)->{String goal=value.optString("goal");if(tab!=11)showTab(11);fillTask(goal);}).show();
     }
     private void startTask(){
         if(guiCommandPending||!NeoPolicy.canStart(guiPhase,guiReady)){toast("请先完成模型与权限配置，或结束当前任务");return;}
@@ -151,16 +206,9 @@ public final class MainActivity extends Activity {
         LinearLayout guide=card(p,18);heading(guide,"首次连接",0);text(guide,"无线连接",15,ink,16);text(guide,"1. 手机和电脑连接同一 Wi-Fi。\n2. desktop 打开“连接设备”并显示二维码。\n3. 在此扫码，确认要连接的电脑。",14,secondary,8);text(guide,"USB 连接",15,ink,18);text(guide,"使用 USB 数据线连接，在手机上确认这台电脑。desktop 连接成功后，此处会显示电脑名称。",14,secondary,8);
         
     }
-    private void filesPage(){LinearLayout p=page("文件","与已连接的电脑互传文件。");LinearLayout expGroup=group(p,"");row(expGroup,UiGlyph.FOLDER,"存储扩容","自动迁移 · 文件分类 · 查看与恢复",()->startActivity(new Intent(this,ExpansionActivity.class)));row(expGroup,UiGlyph.COMPUTER,"交给 Amoo 处理","选手机资料 → 电脑处理 → 成果回手机",()->startActivity(new Intent(this,DesktopWorkActivity.class)));LinearLayout c=card(p,22);transferHint=text(c,"正在读取电脑连接…",14,secondary,0);send=button(c,busy?"正在准备文件…":"选择文件，发送到电脑",true,this::chooseFiles);text(c,"单个文件最多 256 MB，一次可选择 10 个。",12,secondary,10);notice=text(c,"",13,secondary,8);
-        LinearLayout tabs=new LinearLayout(this);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(46));tp.topMargin=dp(22);p.addView(tabs,tp);String[] labels={"收到的文件","发出的文件"};for(int i=0;i<2;i++){final int d=i;TextView t=new TextView(this);t.setText(labels[i]);t.setGravity(Gravity.CENTER);t.setTextSize(15);t.setTextColor(transferDirection==i?Color.WHITE:secondary);t.setBackground(surface(transferDirection==i?ink:Color.TRANSPARENT,0,8));tabs.addView(t,new LinearLayout.LayoutParams(0,-1,1));t.setOnClickListener(v->{transferDirection=d;showTab(1);});}
+    private void filesPage(){LinearLayout p=page("文件互传","与已连接的电脑互传文件。");LinearLayout expGroup=group(p,"");row(expGroup,UiGlyph.FOLDER,"存储扩容","自动迁移 · 文件分类 · 查看与恢复",()->startActivity(new Intent(this,ExpansionActivity.class)));row(expGroup,UiGlyph.COMPUTER,"交给 Amoo 处理","选手机资料 → 电脑处理 → 成果回手机",()->startActivity(new Intent(this,DesktopWorkActivity.class)));LinearLayout c=card(p,22);transferHint=text(c,"正在读取电脑连接…",14,secondary,0);send=button(c,busy?"正在准备文件…":"选择文件，发送到电脑",true,this::chooseFiles);text(c,"单个文件最多 256 MB，一次可选择 10 个。",12,secondary,10);notice=text(c,"",13,secondary,8);
+        LinearLayout tabs=new LinearLayout(this);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,dp(46));tp.topMargin=dp(22);p.addView(tabs,tp);String[] labels={"收到的文件","发出的文件"};for(int i=0;i<2;i++){final int d=i;TextView t=new TextView(this);t.setText(labels[i]);t.setGravity(Gravity.CENTER);t.setTextSize(15);t.setTextColor(transferDirection==i?Color.WHITE:secondary);t.setBackground(surface(transferDirection==i?ink:Color.TRANSPARENT,0,8));tabs.addView(t,new LinearLayout.LayoutParams(0,-1,1));t.setOnClickListener(v->{transferDirection=d;showTab(12);});}
         transferList=column();p.addView(transferList);loadTransfers();
-    }
-    private void settingsPage(){
-        LinearLayout p=page("设置","");
-        LinearLayout task=group(p,"任务与模型");row(task,UiGlyph.MODEL,"模型设置","API、密钥与应用范围",this::openModelSettings);row(task,UiGlyph.LINK,"Amoo 委派","实验接入 · 查看实际可用状态",()->showTab(10));
-        LinearLayout services=group(p,"设备服务");row(services,UiGlyph.SHIELD,"权限与服务","看屏、通知同步、扫码与背屏",()->showTab(6));row(services,UiGlyph.COMPUTER,"后台协作","管理电脑连接期间的 Amoo 任务",()->showTab(7));
-        LinearLayout look=group(p,"显示");look.setPadding(dp(12),0,dp(12),dp(14));Switch motion=new Switch(this);motion.setText("减少动态效果");motion.setTextColor(ink);motion.setTextSize(15);motion.setMinHeight(dp(52));motion.setChecked(getSharedPreferences("phone_ui",0).getBoolean("reduced_motion",false));look.addView(motion);text(look,"关闭页面过渡，加载时使用静态提示。",13,secondary,4);motion.setOnCheckedChangeListener((v,on)->{motion.setOnCheckedChangeListener(null);motion.setChecked(!on);new AlertDialog.Builder(this).setTitle("保存显示设置？").setMessage("仅影响这台手机的伴侣界面。减少动态效果："+(on?"开启":"关闭")+"。确认后立即生效。").setNegativeButton("取消",(d,w)->showTab(2)).setOnCancelListener(d->showTab(2)).setPositiveButton("保存并应用",(d,w)->{getSharedPreferences("phone_ui",0).edit().putBoolean("reduced_motion",on).apply();if(on)CompanionMotion.stop(content);toast("显示设置已保存");showTab(2);}).show();});
-        LinearLayout app=group(p,"应用");row(app,UiGlyph.CLOCK,"任务记录","查看历史与管理本机记录",()->showTab(8));row(app,UiGlyph.HOME,"关于伴侣","版本 "+version()+" · 项目说明",()->showTab(9));
     }
     private void permissionRow(LinearLayout p,String id,int icon,String title,Runnable action){LinearLayout r=design.row(p,icon,title,"正在检查…",action);TextView label=(TextView)((LinearLayout)r.getChildAt(1)).getChildAt(1);permissionLabels.put(id,label);}
     private void requestPhoneStatePermission(){
@@ -205,7 +253,7 @@ public final class MainActivity extends Activity {
     private void hideTaskKeyboard(){if(taskInput!=null){getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(taskInput.getWindowToken(),0);taskInput.clearFocus();}}
     private void hostSurface(boolean visible){if(destroyed||statusWorker.isShutdown()||!NeoAgent.selected(this))return;statusWorker.execute(()->{try{NeoAgent.call(this,new JSONObject().put("op","host_ui").put("visible",visible));}catch(Exception ignored){/* Older engines keep their overlay visible. */}});}
     private void updateGuiControls(){
-        boolean active=NeoPolicy.active(guiPhase);hostSurface(resumed&&tab==3&&active);if(composeCard!=null){if(active&&composeCard.getVisibility()==View.VISIBLE){hideTaskKeyboard();if(pageScroll!=null)pageScroll.smoothScrollTo(0,0);}composeCard.setVisibility(active?View.GONE:View.VISIBLE);if(taskInput!=null)taskInput.setEnabled(!active);}
+        boolean active=NeoPolicy.active(guiPhase);hostSurface(resumed&&tab==11&&active);if(composeCard!=null){if(active&&composeCard.getVisibility()==View.VISIBLE){hideTaskKeyboard();if(pageScroll!=null)pageScroll.smoothScrollTo(0,0);}composeCard.setVisibility(active?View.GONE:View.VISIBLE);if(taskInput!=null)taskInput.setEnabled(!active);}
         if(taskDock!=null){taskDock.setVisibility(active?View.VISIBLE:View.GONE);if(pageScroll!=null)pageScroll.setPadding(0,0,0,active?dp(84):0);}
         Button[] buttons={guiStart,guiPause,guiResume,guiStop};
         boolean[] enabled={NeoPolicy.canStart(guiPhase,guiReady)&&!taskDraft.trim().isEmpty(),NeoPolicy.canPause(guiPhase),NeoPolicy.canResume(guiPhase),NeoPolicy.active(guiPhase)};
@@ -235,15 +283,15 @@ public final class MainActivity extends Activity {
         if(destroyed||refreshPending)return;refreshPending=true;final int generation=pageGeneration,viewTab=tab;
         statusWorker.execute(()->{
             TransferStore.Link link=store.link();JSONObject agent=null;String error="";JSONArray history=new JSONArray(),desktopTasks=null;JSONObject amoo=new JSONObject(),pairing=new JSONObject(),game=new JSONObject();
-            if(viewTab==0)try{desktopTasks=new DesktopWorkStore(this).tasks();}catch(Exception ignored){/* Keep the continuation entry available during a storage outage. */}
-            if(viewTab==0||viewTab==3)try{agent=NeoAgent.selected(this)?NeoAgent.status(this):PhoneGuiAgent.status(this);}catch(Exception e){error=e.getMessage()==null?"任务服务未返回状态，请稍后重试。":e.getMessage();}
-            if(viewTab==3)try{history=AgentHistory.list(this);}catch(Exception ignored){/* A service outage must not hide readable task history. */}
-            if(viewTab==0||viewTab==4||viewTab==6||viewTab==7)amoo=state("amoo-connection.json");
+            if(viewTab==3)try{desktopTasks=new DesktopWorkStore(this).tasks();}catch(Exception ignored){/* Keep the continuation entry available during a storage outage. */}
+            if(viewTab==3||viewTab==11)try{agent=NeoAgent.selected(this)?NeoAgent.status(this):PhoneGuiAgent.status(this);}catch(Exception e){error=e.getMessage()==null?"任务服务未返回状态，请稍后重试。":e.getMessage();}
+            if(viewTab==11)try{history=AgentHistory.list(this);}catch(Exception ignored){/* A service outage must not hide readable task history. */}
+            if(viewTab==3||viewTab==4||viewTab==6||viewTab==7)amoo=state("amoo-connection.json");
             if(viewTab==6||viewTab==7)pairing=state("pairing.json");if(viewTab==5)game=state("status.json");
             if(viewTab==8)try{history=AgentHistory.list(this);}catch(Exception e){history=null;error="记录读取失败，请返回后重试。";}
             final JSONObject a=agent,as=amoo,ps=pairing,gs=game;final JSONArray hs=history,ds=desktopTasks;final String failure=error;
-            ui.post(()->{refreshPending=false;if(destroyed)return;cachedLink=link;if(generation!=pageGeneration){refresh();return;}if(viewTab!=1)endLoading();
-                if(a!=null){lastAgent=a;guiReady=a.optBoolean("ready");guiPhase=a.optString("phase");}else if(viewTab==0||viewTab==3){guiReady=false;guiPhase="";}
+            ui.post(()->{refreshPending=false;if(destroyed)return;cachedLink=link;if(generation!=pageGeneration){refresh();return;}if(viewTab!=12)endLoading();
+                if(a!=null){lastAgent=a;guiReady=a.optBoolean("ready");guiPhase=a.optString("phase");}else if(viewTab==3||viewTab==11){guiReady=false;guiPhase="";}
                 AutoConnectService.rememberFirstConnection(this,link.online);
                 long nowElapsed=SystemClock.elapsedRealtime();
                 boolean amooActive=as.optBoolean("active")&&as.optLong("leaseExpiresElapsedMs")>nowElapsed&&as.optLong("uptimeMs")<=nowElapsed&&nowElapsed-as.optLong("uptimeMs")<30000;
@@ -316,7 +364,7 @@ public final class MainActivity extends Activity {
     }
     private void finishQueued(int sent,List<String> errors){
         ui.post(()->{busy=false;if(destroyed)return;enqueueError=errors.isEmpty()?"":errors.size()+" 个文件未能发送："+errors.get(0);
-            if(sent>0){transferDirection=1;if(tab==1)showTab(1);if(notice!=null){notice.setText("已提交 "+sent+" 个文件，正在确认电脑接收状态…");notice.setTextColor(secondary);}else toast("已提交 "+sent+" 个文件，可在发出的文件中查看进度。");}
+            if(sent>0){transferDirection=1;if(tab==12)showTab(12);if(notice!=null){notice.setText("已提交 "+sent+" 个文件，正在确认电脑接收状态…");notice.setTextColor(secondary);}else toast("已提交 "+sent+" 个文件，可在发出的文件中查看进度。");}
             else if(notice!=null)notice.setText(enqueueError);else toast(enqueueError);
             lastListing="";refresh();loadTransfers();
         });
@@ -353,10 +401,10 @@ public final class MainActivity extends Activity {
     }
     private void finishFiles(String message){ui.post(()->{busy=false;if(destroyed)return;refresh();if(notice!=null)notice.setText(message);else toast(message);lastListing="";loadTransfers();});}
     private void toast(String message){if(!destroyed)Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
-    @Override public void onBackPressed(){if(tab>=4)showTab(parentTab(tab));else if(tab!=0)showTab(0);else super.onBackPressed();}
+    @Override public void onBackPressed(){if(tab>=4)backFromDetail();else if(tab!=0)showTab(0);else super.onBackPressed();}
     private final Runnable tick=new Runnable(){public void run(){if(resumed){refresh();ui.postDelayed(this,2000);}}};
-    @Override protected void onResume(){super.onResume();resumed=true;AutoConnectService.resume(this);ui.removeCallbacks(tick);ui.post(tick);}
+    @Override protected void onResume(){super.onResume();resumed=true;AutoConnectService.resume(this);if(tab==0&&appStoreUi!=null)appStoreUi.refresh();ui.removeCallbacks(tick);ui.post(tick);}
     @Override protected void onPause(){endLoading();CompanionMotion.stop(content);CompanionMotion.stop(pageScroll);rememberDraft();hostSurface(false);resumed=false;ui.removeCallbacks(tick);super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);out.putInt("historyOrigin",historyOrigin);out.putInt("connectionOrigin",connectionOrigin);out.putString("taskDraft",taskDraft);out.putInt("direction",transferDirection);if(saving!=null){out.putString("savingId",saving.id);out.putString("savingDirection",saving.direction);}if(selectedComputer!=null){out.putString("targetId",selectedComputer.id);out.putString("targetName",selectedComputer.name);}}
-    @Override protected void onDestroy(){destroyed=true;ui.removeCallbacksAndMessages(null);files.shutdown();statusWorker.shutdown();super.onDestroy();}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);out.putInt("historyOrigin",historyOrigin);out.putInt("connectionOrigin",connectionOrigin);out.putInt("detailOrigin",detailOrigin);out.putString("taskDraft",taskDraft);out.putInt("direction",transferDirection);if(saving!=null){out.putString("savingId",saving.id);out.putString("savingDirection",saving.direction);}if(selectedComputer!=null){out.putString("targetId",selectedComputer.id);out.putString("targetName",selectedComputer.name);}}
+    @Override protected void onDestroy(){destroyed=true;ui.removeCallbacksAndMessages(null);if(appStoreUi!=null)appStoreUi.close();files.shutdown();statusWorker.shutdown();super.onDestroy();}
 }

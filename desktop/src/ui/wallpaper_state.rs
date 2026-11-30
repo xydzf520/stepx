@@ -1,6 +1,6 @@
 use super::{widgets::cached_is_file, Companion, Outcome, Page};
-use facloud_ui::ViewContext;
-use std::collections::{HashMap, VecDeque};
+use facloud_ui::{TypedActionView, ViewContext};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::{
     fs,
     io::Read,
@@ -9,7 +9,7 @@ use std::{
 };
 use stepx_companion::{
     file_dialog::{DialogKind, FileDialog},
-    wallpaper_feed::{self, FeedPage, FeedPhoto},
+    wallpaper_feed::{self, FeedPhoto},
     wallpapers::{self, Launch, CATALOG},
 };
 
@@ -59,20 +59,46 @@ pub(super) enum WallpaperTab {
     #[default]
     Online,
     Featured,
+    Dynamic,
     Personal,
 }
 
-#[derive(Clone)]
+impl WallpaperTab {
+    pub(super) fn from_arg(value: &str) -> Option<Self> {
+        match value {
+            "featured" => Some(Self::Featured),
+            "online" => Some(Self::Online),
+            "dynamic" => Some(Self::Dynamic),
+            "personal" => Some(Self::Personal),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum LiveWallpaper {
+    #[default]
+    Aurora,
+    TimeOfDay,
+}
+
+#[derive(Clone, Debug)]
 pub(super) enum Photo {
     Featured(usize),
     Online(FeedPhoto),
 }
 
 impl Photo {
+    pub fn source(&self) -> &str {
+        match self {
+            Self::Featured(_) => "https://github.com/elementary/wallpapers",
+            Self::Online(p) => &p.source_url,
+        }
+    }
     pub fn key(&self) -> String {
         match self {
             Self::Featured(i) => CATALOG[*i].id.to_owned(),
-            Self::Online(photo) => format!("calyx:{}", photo.id),
+            Self::Online(photo) => photo.id.clone(),
         }
     }
 }
@@ -100,18 +126,107 @@ impl Preview {
 #[derive(Default)]
 pub(super) struct Browser {
     pub tab: WallpaperTab,
+    pub live: LiveWallpaper,
     pub viewer: Option<Preview>,
     pub originals: HashMap<String, Original>,
     pub thumbnails: HashMap<String, PathBuf>,
-    pub feed: Option<FeedPage>,
-    pub page: u32,
-    pub loading_page: Option<u32>,
+    pub thumbnail_errors: HashMap<String, String>,
+    catalog: Vec<FeedPhoto>,
+    pub visible: Vec<Photo>,
+    pub page: usize,
+    pub category: Option<&'static str>,
+    pub provider: Option<&'static str>,
+    pub favorites: BTreeSet<String>,
+    pub refreshing: bool,
+    initialized: bool,
+    pending: Option<(String, Quick)>,
     pub error: Option<String>,
     pub save_notice: Option<(String, String)>,
     generation: u64,
 }
 
 impl Browser {
+    pub(super) fn initial() -> Self {
+        let tab = std::env::args()
+            .skip_while(|arg| arg != "--wallpaper-tab")
+            .nth(1)
+            .and_then(|arg| WallpaperTab::from_arg(&arg))
+            .unwrap_or_default();
+        let path = Self::favorites_path();
+        let favorites = fs::read(path)
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        Self {
+            tab,
+            favorites,
+            ..Self::default()
+        }
+    }
+
+    fn favorites_path() -> PathBuf {
+        stepx_companion::settings::path().with_file_name("wallpaper-favorites.json")
+    }
+
+    fn toggle_favorite(&mut self, id: &str) -> anyhow::Result<()> {
+        use std::io::Write;
+        let mut next = self.favorites.clone();
+        if !next.remove(id) {
+            next.insert(id.to_owned());
+        }
+        let path = Self::favorites_path();
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        file.write_all(&serde_json::to_vec(&next)?)?;
+        file.persist(&path)?;
+        self.favorites = next;
+        Ok(())
+    }
+
+    pub fn has_uncategorized(&self) -> bool {
+        self.catalog.iter().any(|p| p.category() == "其他")
+    }
+
+    pub const PAGE_SIZE: usize = 12;
+    pub fn pages(&self) -> usize {
+        self.visible.len().div_ceil(Self::PAGE_SIZE).max(1)
+    }
+    pub fn page_items(&self) -> impl Iterator<Item = &Photo> {
+        self.visible
+            .iter()
+            .skip(self.page.saturating_sub(1) * Self::PAGE_SIZE)
+            .take(Self::PAGE_SIZE)
+    }
+    fn select_items(&mut self) {
+        self.visible = match self.tab {
+            WallpaperTab::Featured => (0..CATALOG.len()).map(Photo::Featured).collect(),
+            WallpaperTab::Dynamic => Vec::new(),
+            WallpaperTab::Online => self
+                .catalog
+                .iter()
+                .filter(|p| {
+                    self.category.is_none_or(|v| v == p.category())
+                        && self.provider.is_none_or(|v| v == p.provider())
+                })
+                .cloned()
+                .map(Photo::Online)
+                .collect(),
+            WallpaperTab::Personal => (0..CATALOG.len())
+                .map(Photo::Featured)
+                .chain(
+                    self.catalog
+                        .iter()
+                        .filter(|p| self.favorites.contains(&p.id))
+                        .cloned()
+                        .map(Photo::Online),
+                )
+                .filter(|p| self.favorites.contains(&p.key()))
+                .collect(),
+        };
+        self.page = self.page.clamp(1, self.pages());
+    }
+
     pub fn active_original(&self) -> Option<&Original> {
         let viewer = self.viewer.as_ref()?;
         self.originals.get(&viewer.photos[viewer.index].key())
@@ -135,124 +250,101 @@ fn save_wallpaper_copy(source: &Path, destination: &Path) -> anyhow::Result<Stri
 }
 
 #[derive(Clone, Debug)]
+pub(super) enum Quick {
+    Preview,
+    Save,
+    Phone,
+}
+
+#[derive(Clone, Debug)]
 pub(super) enum WallpaperAction {
     ChoosePhoto,
     Local(PathBuf),
     Gallery,
     Tab(WallpaperTab),
-    FeedPage(u32),
+    ViewLive(LiveWallpaper),
+    SelectLive(LiveWallpaper),
+    FeedPage(usize),
+    Category(Option<&'static str>),
+    Provider(Option<&'static str>),
+    Favorite(String),
+    Open(Photo, Quick),
     Refresh,
-    Preview(usize),
     Step(i32),
     Crop(bool),
     Retry,
+    RetryThumbnail(String),
     Apply,
     Save,
     Close,
-    Live,
+    OpenLive,
     Home,
 }
 
 impl Companion {
     pub(super) fn auto_load_wallpaper_feed(&mut self, ctx: &mut ViewContext<Self>) {
-        if self.page == Page::Wallpapers
-            && self.wallpapers.tab == WallpaperTab::Online
-            && self.wallpapers.feed.is_none()
-            && self.wallpapers.error.is_none()
-            && self.wallpapers.loading_page.is_none()
-        {
-            self.fetch_wallpaper_page(1, true, ctx);
-        }
-    }
-
-    fn fetch_wallpaper_page(&mut self, page: u32, refresh: bool, ctx: &mut ViewContext<Self>) {
-        if page == 0 || self.wallpapers.loading_page == Some(page) {
+        if self.page != Page::Wallpapers || self.wallpapers.initialized {
             return;
         }
-        self.wallpapers.loading_page = Some(page);
+        self.wallpapers.initialized = true;
+        self.wallpapers.catalog = wallpaper_feed::local_catalog(&wallpaper_feed::cache_dir());
+        self.update_wallpaper_grid(ctx);
+        self.refresh_wallpaper_catalog(ctx);
+    }
+
+    fn refresh_wallpaper_catalog(&mut self, ctx: &mut ViewContext<Self>) {
+        if self.wallpapers.refreshing {
+            return;
+        }
+        self.wallpapers.refreshing = true;
         self.wallpapers.error = None;
-        self.wallpapers.generation += 1;
-        let generation = self.wallpapers.generation;
         let (tx, rx) = async_channel::bounded(1);
         std::thread::spawn(move || {
-            let cache = wallpaper_feed::cache_dir();
-            let (result, refresh_after) = match wallpaper_feed::cached_page(page, &cache) {
-                Ok(cached) => (Ok(cached), refresh),
-                Err(_) => (wallpaper_feed::refresh_page(page, &cache), false),
-            };
-            let _ = tx.send_blocking((result, refresh_after));
+            let _ = tx.send_blocking(wallpaper_feed::refresh_catalog(&wallpaper_feed::cache_dir()));
         });
         ctx.spawn(async move { rx.recv().await }, move |me, reply, ctx| {
-            if me.wallpapers.generation != generation {
-                return;
-            }
-            let (result, refresh_after) = reply.unwrap_or_else(|error| (Err(error.into()), false));
-            me.wallpapers.loading_page = refresh_after.then_some(page);
-            me.set_wallpaper_feed(page, result, false, ctx);
-            if refresh_after {
-                let (tx, rx) = async_channel::bounded(1);
-                std::thread::spawn(move || {
-                    let _ = tx.send_blocking(wallpaper_feed::refresh_page(
-                        page,
-                        &wallpaper_feed::cache_dir(),
-                    ));
-                });
-                ctx.spawn(async move { rx.recv().await }, move |me, reply, ctx| {
-                    if me.wallpapers.generation != generation {
-                        return;
-                    }
-                    me.wallpapers.loading_page = None;
-                    let result = reply.map_err(anyhow::Error::from).and_then(|r| r);
-                    me.set_wallpaper_feed(page, result, true, ctx);
-                    ctx.notify();
-                });
+            me.wallpapers.refreshing = false;
+            match reply.map_err(anyhow::Error::from).and_then(|r| r) {
+                Ok(update) => {
+                    me.wallpapers.catalog = update.photos;
+                    me.wallpapers.error = if update.errors.is_empty() {
+                        None
+                    } else {
+                        Some(format!(
+                            "{} 暂未更新，已保留可浏览的目录。",
+                            update.errors.join("、")
+                        ))
+                    };
+                    me.update_wallpaper_grid(ctx);
+                }
+                Err(_) => {
+                    me.wallpapers.error = Some("在线图库更新失败，已保留可浏览的目录。".into())
+                }
             }
             ctx.notify();
         });
-        ctx.notify();
     }
 
-    fn set_wallpaper_feed(
-        &mut self,
-        page: u32,
-        result: anyhow::Result<FeedPage>,
-        already_loaded: bool,
-        ctx: &mut ViewContext<Self>,
-    ) {
-        let feed = match result {
-            Ok(feed) => feed,
-            Err(error) => {
-                self.wallpapers.error = Some(error.to_string());
-                return;
-            }
-        };
-        // A background refresh usually returns the same eight images that are already loading.
-        let same_photos = already_loaded
-            && self.wallpapers.feed.as_ref().is_some_and(|old| {
-                old.photos
-                    .iter()
-                    .map(|p| &p.id)
-                    .eq(feed.photos.iter().map(|p| &p.id))
-            });
-        self.wallpapers.page = page;
-        self.wallpapers.feed = Some(feed);
-        if same_photos {
-            return;
-        }
-        let mut queues = [VecDeque::new(), VecDeque::new()];
-        let photos = &self.wallpapers.feed.as_ref().unwrap().photos;
+    fn update_wallpaper_grid(&mut self, ctx: &mut ViewContext<Self>) {
+        self.wallpapers.select_items();
+        self.wallpapers.generation += 1;
+        let mut queues = [VecDeque::new(), VecDeque::new(), VecDeque::new()];
+        let photos = self.wallpapers.page_items().filter_map(|p| match p {
+            Photo::Online(p) => Some(p),
+            _ => None,
+        });
         for (i, photo) in photos
-            .iter()
             .filter(|photo| {
                 !self
                     .wallpapers
                     .thumbnails
                     .get(&photo.id)
                     .is_some_and(|path| cached_is_file(path))
+                    && !self.wallpapers.thumbnail_errors.contains_key(&photo.id)
             })
             .enumerate()
         {
-            queues[i % 2].push_back(photo.clone());
+            queues[i % 3].push_back(photo.clone());
         }
         for queue in queues {
             self.load_wallpaper_thumbnails(self.wallpapers.generation, queue, ctx);
@@ -280,10 +372,19 @@ impl Companion {
             ));
         });
         ctx.spawn(async move { rx.recv().await }, move |me, result, ctx| {
-            if let Ok(Ok(path)) = result {
-                me.wallpapers.thumbnails.insert(id, path);
-                ctx.notify();
+            match result.map_err(anyhow::Error::from).and_then(|result| result) {
+                Ok(path) => {
+                    me.wallpapers.thumbnail_errors.remove(&id);
+                    me.wallpapers.thumbnails.insert(id, path);
+                }
+                Err(error) => {
+                    me.wallpapers.thumbnails.remove(&id);
+                    me.wallpapers
+                        .thumbnail_errors
+                        .insert(id, error.to_string());
+                }
             }
+            ctx.notify();
             me.load_wallpaper_thumbnails(generation, queue, ctx);
         });
     }
@@ -321,9 +422,33 @@ impl Companion {
                 Ok(path) => Original::Ready(path),
                 Err(error) => Original::Failed(error.to_string()),
             };
-            me.wallpapers.originals.insert(key, state);
+            me.wallpapers.originals.insert(key.clone(), state);
+            me.finish_wallpaper_quick(&key, ctx);
             ctx.notify();
         });
+    }
+
+    fn finish_wallpaper_quick(&mut self, key: &str, ctx: &mut ViewContext<Self>) {
+        if self.page != Page::Wallpapers
+            || !self
+                .wallpapers
+                .viewer
+                .as_ref()
+                .is_some_and(|v| v.photos[v.index].key() == key)
+            || !self
+                .wallpapers
+                .pending
+                .as_ref()
+                .is_some_and(|(k, _)| k == key)
+            || !matches!(self.wallpapers.active_original(), Some(Original::Ready(_)))
+        {
+            return;
+        }
+        match self.wallpapers.pending.take().map(|(_, action)| action) {
+            Some(Quick::Save) => self.handle_wallpaper(WallpaperAction::Save, ctx),
+            Some(Quick::Phone) => self.handle_wallpaper(WallpaperAction::Apply, ctx),
+            _ => {}
+        }
     }
 
     pub(super) fn handle_wallpaper(
@@ -332,47 +457,102 @@ impl Companion {
         ctx: &mut ViewContext<Self>,
     ) {
         let action = match action {
+            WallpaperAction::ViewLive(effect) => {
+                self.wallpapers.tab = WallpaperTab::Dynamic;
+                self.wallpapers.live = effect;
+                self.wallpapers.viewer = None;
+                self.handle_action(&super::Action::Page(Page::Wallpapers), ctx);
+                self.scroll = Default::default();
+                ctx.notify();
+                return;
+            }
+            WallpaperAction::SelectLive(effect) => {
+                self.wallpapers.live = effect;
+                return;
+            }
             WallpaperAction::Tab(tab) => {
+                if self.wallpapers.tab == tab {
+                    return;
+                }
                 self.wallpapers.tab = tab;
                 self.wallpapers.viewer = None;
                 self.focus = None;
                 self.scroll = Default::default();
                 self.trigger_subtab_switch();
-                self.auto_load_wallpaper_feed(ctx);
+                self.wallpapers.page = 1;
+                self.update_wallpaper_grid(ctx);
                 return;
             }
             WallpaperAction::Refresh => {
-                self.fetch_wallpaper_page(self.wallpapers.page.max(1), true, ctx);
+                self.wallpapers.thumbnail_errors.clear();
+                self.refresh_wallpaper_catalog(ctx);
+                return;
+            }
+            WallpaperAction::RetryThumbnail(id) => {
+                self.wallpapers.thumbnail_errors.remove(&id);
+                self.update_wallpaper_grid(ctx);
                 return;
             }
             WallpaperAction::FeedPage(page) => {
-                self.fetch_wallpaper_page(page, false, ctx);
+                self.wallpapers.page = page.clamp(1, self.wallpapers.pages());
+                self.update_wallpaper_grid(ctx);
+                self.scroll = Default::default();
                 return;
             }
-            WallpaperAction::Preview(index) => {
-                let photos: Vec<Photo> = match self.wallpapers.tab {
-                    WallpaperTab::Featured => (0..CATALOG.len()).map(Photo::Featured).collect(),
-                    WallpaperTab::Online => self
-                        .wallpapers
-                        .feed
-                        .iter()
-                        .flat_map(|f| f.photos.iter().cloned().map(Photo::Online))
-                        .collect(),
-                    WallpaperTab::Personal => return,
-                };
-                if index < photos.len() {
-                    self.focus = None;
-                    self.wallpapers.save_notice = None;
-                    self.wallpapers.viewer = Some(Preview {
-                        photos,
-                        index,
-                        crop: false,
-                    });
-                    self.load_wallpaper_original(false, ctx);
+            WallpaperAction::Category(category) => {
+                self.wallpapers.category = category;
+                self.wallpapers.page = 1;
+                self.update_wallpaper_grid(ctx);
+                return;
+            }
+            WallpaperAction::Provider(provider) => {
+                self.wallpapers.provider = provider;
+                self.wallpapers.page = 1;
+                self.update_wallpaper_grid(ctx);
+                return;
+            }
+            WallpaperAction::Favorite(key) => {
+                match self.wallpapers.toggle_favorite(&key) {
+                    Ok(()) => {
+                        self.status = if self.wallpapers.favorites.contains(&key) {
+                            "已加入「我的壁纸」"
+                        } else {
+                            "已取消收藏"
+                        }
+                        .into();
+                        self.error = false;
+                        if self.wallpapers.tab == WallpaperTab::Personal {
+                            self.update_wallpaper_grid(ctx);
+                        }
+                    }
+                    Err(e) => {
+                        self.error = true;
+                        self.status = format!("收藏未保存 · {e}");
+                    }
                 }
                 return;
             }
+            WallpaperAction::Open(photo, quick) => {
+                let key = photo.key();
+                let (photos, index) =
+                    match self.wallpapers.visible.iter().position(|p| p.key() == key) {
+                        Some(i) => (self.wallpapers.visible.clone(), i),
+                        None => (vec![photo], 0),
+                    };
+                self.focus = None;
+                self.wallpapers.save_notice = None;
+                self.wallpapers.pending = Some((key.clone(), quick));
+                self.wallpapers.viewer = Some(Preview {
+                    photos,
+                    index,
+                    crop: false,
+                });
+                self.load_wallpaper_original(true, ctx);
+                self.finish_wallpaper_quick(&key, ctx);
+                return;
+            }
             WallpaperAction::Step(direction) => {
+                self.wallpapers.pending = None;
                 if let Some(viewer) = &mut self.wallpapers.viewer {
                     viewer.advance(direction);
                     self.load_wallpaper_original(false, ctx);
@@ -452,7 +632,6 @@ impl Companion {
                     return;
                 };
                 let action = WallpaperAction::Local(path.clone());
-                self.wallpapers.viewer = None;
                 action
             }
             action => action,
@@ -476,27 +655,47 @@ impl Companion {
             );
             return;
         }
+        if self.selected.is_none() {
+            self.status = "请先连接手机，再打开壁纸预览".into();
+            self.error = true;
+            return;
+        }
         if self.wallpaper_job.upgrade().is_some() {
             self.status = "正在打开手机壁纸预览…".into();
             return;
         }
-        self.work.image_viewer = None;
         // The worker also drops this token on early transport or launch errors.
         let job = Arc::new(());
         self.wallpaper_job = Arc::downgrade(&job);
-        self.with_device("正在打开手机壁纸预览…", move |adb, device| {
+        let effect = self.wallpapers.live;
+        let label = match action {
+            WallpaperAction::Local(_) => "正在发送原图…",
+            WallpaperAction::Gallery => "正在打开手机相册…",
+            WallpaperAction::Home => "正在打开手机壁纸库…",
+            _ => "正在打开动态壁纸预览…",
+        };
+        self.with_device(label, move |adb, device| {
             let _job = job;
-            let launch = match &action {
-                WallpaperAction::Local(path) => Launch::Local(path),
-                WallpaperAction::Gallery => Launch::Gallery,
-                WallpaperAction::Live => Launch::Live,
-                WallpaperAction::Home => Launch::Home,
+            let (launch, notice) = match &action {
+                WallpaperAction::Local(path) => (
+                    Launch::Local(path),
+                    "原图已发送，请在手机调整取景和应用位置",
+                ),
+                WallpaperAction::Gallery => (Launch::Gallery, "请在手机选择照片"),
+                WallpaperAction::OpenLive if effect == LiveWallpaper::TimeOfDay => {
+                    return Ok(Outcome::Notice(stepx_companion::wallpaper::enable_live(
+                        adb, &device,
+                    )?));
+                }
+                WallpaperAction::OpenLive => (
+                    Launch::Live,
+                    "已在手机发起「极光山峦」预览。请在手机查看并确认",
+                ),
+                WallpaperAction::Home => (Launch::Home, "已在手机打开 StepX 壁纸库"),
                 _ => unreachable!("desktop actions return before device dispatch"),
             };
             wallpapers::open(adb, &device.transport, launch)?;
-            Ok(Outcome::Notice(
-                "已在手机打开壁纸服务，请在手机预览并确认应用".into(),
-            ))
+            Ok(Outcome::Notice(notice.into()))
         });
     }
 }
@@ -504,6 +703,30 @@ impl Companion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filter_before_paging_and_clamp_the_page_after_a_favorite_is_removed() {
+        let cache = tempfile::tempdir().unwrap();
+        let mut browser = Browser {
+            catalog: stepx_companion::wallpaper_feed::local_catalog(cache.path()),
+            tab: WallpaperTab::Online,
+            provider: Some("KDE Plasma"),
+            page: usize::MAX,
+            ..Default::default()
+        };
+        browser.select_items();
+        assert_eq!(browser.visible.len(), 13);
+        assert_eq!(browser.page, 2);
+        assert_eq!(browser.page_items().count(), 1);
+        browser.favorites = browser.visible.iter().map(Photo::key).collect();
+        browser.tab = WallpaperTab::Personal;
+        browser.select_items();
+        let last = browser.page_items().next().unwrap().key();
+        browser.favorites.remove(&last);
+        browser.select_items();
+        assert_eq!(browser.page, 1);
+        assert_eq!(browser.page_items().count(), Browser::PAGE_SIZE);
+    }
 
     #[test]
     fn wallpaper_viewer_tracks_the_selected_photo_when_downloads_finish_out_of_order() {

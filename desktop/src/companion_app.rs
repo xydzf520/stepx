@@ -235,28 +235,7 @@ pub fn grant_runtime_permissions(adb: &Adb, device: &Device) -> Result<()> {
 }
 
 fn apply_power_exemption(adb: &Adb, device: &Device, apk: &Path) -> Result<()> {
-    let transport = device.resolve_active_transport(adb)?;
-    let script = crate::resources::root().join("scripts/companion-power.py");
-    ensure!(script.is_file(), "缺少 StepX伴侣电池优化适配组件");
-    let mut command = crate::resources::python_command();
-    command
-        .arg(script)
-        .arg("apply")
-        .arg("--apk")
-        .arg(apk)
-        .env("STEPX_SERIAL", &transport)
-        .env("STEPX_DEVICE_SERIAL", &device.serial)
-        .env("STEPX_ADB", &adb.path)
-        .env_remove("PYTHONOPTIMIZE");
-    let output = run_process(command, None, Duration::from_secs(120))?;
-    let value =
-        serde_json::from_slice::<Value>(&output.stdout).context("电池优化适配未返回有效状态")?;
-    ensure!(
-        output.status.success() && value["doze_exempt"] == true && value["package"] == PACKAGE,
-        "StepX伴侣电池优化豁免未通过核验：{}",
-        value["error"].as_str().unwrap_or("手机未确认豁免生效")
-    );
-    Ok(())
+    anyhow::bail!("请在手机系统设置中管理后台运行")
 }
 
 fn background_waiting_for_task(state: &Value, uptime_ms: Option<u64>) -> bool {
@@ -748,11 +727,7 @@ fn parse_inspect_output(raw: &str, device: &Device) -> CompanionStatus {
 }
 
 fn permission_script() -> Result<PathBuf> {
-    let path = std::env::var_os("STEPX_COMPANION_PERMISSIONS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::resources::root().join("scripts/companion-permissions.py"));
-    ensure!(path.is_file(), "缺少 StepX伴侣权限适配组件");
-    Ok(path)
+    anyhow::bail!("普通发行包通过 Android 系统设置管理权限")
 }
 
 // Keep a single immutable snapshot through preflight, install and permission setup.
@@ -790,124 +765,13 @@ pub fn install(
     device: &Device,
     mut progress: impl FnMut(&str),
 ) -> Result<CompanionStatus> {
-    let mut active_device = device.clone();
-    active_device.transport = device.resolve_active_transport(adb)?;
-    let script = permission_script()?;
-    progress("正在核对安装版本、保留内置能力并备份原安装包…");
-    let candidate = installation_apk(&crate::resources::root())?;
-    let trusted = compiled_apk_snapshot()?;
-    let apk = tempfile::Builder::new().suffix(".apk").tempfile()?;
-    let mut command = crate::resources::python_command();
-    command.arg(crate::resources::root().join("scripts/companion-install-plan.py"))
-        .arg("--apk").arg(candidate.path()).arg("--trusted-apk").arg(trusted.path())
-        .arg("--selected-apk").arg(apk.path())
-        .env("STEPX_SERIAL", &active_device.transport).env("STEPX_DEVICE_SERIAL", &active_device.serial)
-        .env("STEPX_ADB", &adb.path).env_remove("PYTHONOPTIMIZE");
-    let output = run_process(command, None, Duration::from_secs(120))?;
-    let plan: Value = serde_json::from_slice(&output.stdout).context("安装检查未返回有效结果，未修改手机")?;
-    ensure!(output.status.success() && plan["ok"] == true, "{}", plan["error"].as_str().unwrap_or("安装包检查失败，未修改手机"));
-    let needs_install = plan["needs_install"].as_bool().context("安装检查缺少版本结论")?;
-    let retained = plan["message"].as_str().unwrap_or("").to_owned();
-    let adapted = plan["system_adaptation_supported"].as_bool()
-        .context("安装检查缺少固件适配结论，请使用完整的新版客户端")?;
-    if !adapted {
-        // A new/after-sales firmware can install a normal signed APK without
-        // running old root, native-loader, freezer or boot-hook adapters.
-        if needs_install {
-            progress("正在安装基础伴侣，请在手机确认系统安装提示…");
-            active_device.transport = device.resolve_active_transport(adb)?;
-            let result = adb.run_timeout(
-                &["-s", &active_device.transport, "install", "-r", "--user", "0",
-                  apk.path().to_str().context("安装包路径无效")?],
-                Duration::from_secs(120),
-            ).context("基础安装未完成，请在手机允许 USB 安装并确认系统提示；现有应用数据保留")?;
-            ensure!(result.lines().any(|line| line.trim() == "Success"),
-                "手机未确认基础安装成功：{}。请检查手机 USB 安装许可与系统提示", result.trim());
-        }
-        let mut result = inspect(adb, &active_device)?;
-        ensure!(result.installed, "手机未确认 StepX伴侣已安装");
-        if !result.pairing_ready {
-            result.pairing_message = "当前固件的伴侣扫码服务尚未适配，可使用手机系统的无线调试配对码。".into();
-        }
-        result.message = format!(
-            "StepX伴侣已安装（基础模式）。当前固件尚未完成系统适配，本次未配置背屏特权、系统扫码与开机恢复。请打开手机伴侣按功能授权；无线连接可使用手机开发者选项中的无线调试配对码。{retained}"
-        );
-        return Ok(result);
-    }
-    run_adapter(adb, &active_device, &script, apk.path(), "preflight")?;
-    if needs_install {
-        let installation = (|| -> Result<()> {
-            run_adapter(adb, &active_device, &script, apk.path(), "prepare-install")?;
-            progress("正在安装 StepX伴侣，保留手机现有数据…");
-            let install_transport = device.resolve_active_transport(adb)?;
-            let result = adb.run_timeout(&["-s", &install_transport, "install", "-r", "--user", "0",
-                apk.path().to_str().context("安装包路径无效")?], Duration::from_secs(120))?;
-            ensure!(result.lines().any(|l|l.trim()=="Success"), "手机未确认安装成功：{}", result.trim());
-            Ok(())
-        })();
-        let restored = run_adapter(adb, &active_device, &script, apk.path(), "finish-install");
-        if let Err(error) = restored {
-            bail!("恢复 USB 安装许可失败：{error}；安装结果：{}", installation.as_ref().err().map(ToString::to_string).unwrap_or_else(||"APK 已安装".into()));
-        }
-        installation?;
-    }
-
-    active_device.transport = device.resolve_active_transport(adb)?;
-    let device = &active_device;
-
-    let mut warnings = Vec::new();
-    progress("正在授予相机、服务通知与通话状态权限，并逐项回读…");
-    grant_runtime_permissions(adb, device)?;
-
-    // Do not skip updates or boot restoration merely because a previous grant remains.
-    progress("正在启用受限系统服务并回读背屏、扫码与熄屏权限…");
-    if let Err(error) = activate_system_service(adb, device, apk.path()) {
-        warnings.push(format!("系统服务配置未完成：{error}"));
-        let _ = run_adapter(adb, device, &script, apk.path(), "grant");
-        let _ = run_adapter(adb, device, &script, apk.path(), "grant-connection");
-        let _ = run_adapter(adb, device, &script, apk.path(), "grant-wake");
-    }
-    progress("正在配置 StepX伴侣电池优化豁免并保存原状态…");
-    if let Err(error) = apply_power_exemption(adb, device, apk.path()) {
-        warnings.push(format!("后台电量设置未完成：{error}"));
-    }
-    progress("正在启用并验证伴侣看屏操作服务…");
-    if let Err(error) = crate::companion_gui::enable(adb, device) {
-        warnings.push(format!("看屏操作服务未完成：{error}"));
-    }
-    // Package replacement can leave a saved missing-permission error. Refresh
-    // after restoring grants without changing the user's enabled preference.
-    progress("正在刷新后台协作状态，保留手机当前开关…");
-    if let Err(error) = crate::amoo_background::refresh_status(adb, device) {
-        warnings.push(format!("后台协作状态未确认：{error}"));
-    }
-    progress("正在回读权限、电池豁免与各项实际能力…");
-    let checked = inspect(adb, device)?;
-    ensure!(checked.installed, "手机未确认 StepX伴侣已安装");
-    progress("正在安装并验证当前手机会话的系统扫码服务…");
-    let service = start_pairing_service(adb, device, apk.path());
-    let mut result = inspect(adb, device).unwrap_or(checked);
-    finish_installation_status(&mut result, service);
-    if let Err(error) = verify_installation(&result) {
-        warnings.push(error.to_string());
-    }
-    if !warnings.is_empty() {
-        result.message = format!(
-            "伴侣已安装。扫码服务：{}。部分功能需要修复：{}",
-            if result.pairing_ready {
-                "已就绪"
-            } else {
-                "未就绪"
-            },
-            warnings
-                .iter()
-                .map(|w| w.trim().trim_end_matches(['。', '.']))
-                .collect::<Vec<_>>()
-                .join("；")
-        );
-    }
-    if !retained.is_empty() { result.message.push_str(&format!(" {retained}")); }
-    Ok(result)
+    let transport = device.resolve_active_transport(adb)?;
+    let apk = installation_apk(&crate::resources::root())?;
+    progress("正在安装 StepX伴侣，请在手机上确认…");
+    let result = adb.run_timeout(&["-s", &transport, "install", "-r", "--user", "0",
+        apk.path().to_str().context("无效的 APK 路径")?], Duration::from_secs(120))?;
+    ensure!(result.lines().any(|line|line.trim()=="Success"), "手机未确认安装");
+    inspect(adb, device)
 }
 
 fn finish_installation_status(result: &mut CompanionStatus, service: Result<()>) {
@@ -945,41 +809,7 @@ fn finish_installation_status(result: &mut CompanionStatus, service: Result<()>)
 }
 
 fn run_pairing_adapter(adb: &Adb, device: &Device, apk: &Path, operation: &str) -> Result<Value> {
-    ensure!(
-        ["status", "start", "stop"].contains(&operation),
-        "不支持的扫码服务操作"
-    );
-    let transport = device.resolve_active_transport(adb)?;
-    let script = crate::resources::root().join("scripts/companion-system.py");
-    ensure!(script.is_file(), "缺少 StepX伴侣扫码系统服务组件");
-    let mut command = crate::resources::python_command();
-    command
-        .arg(script)
-        .arg(operation)
-        .arg("--apk")
-        .arg(apk)
-        .env("STEPX_SERIAL", &transport)
-        .env("STEPX_DEVICE_SERIAL", &device.serial)
-        .env("STEPX_ADB", &adb.path)
-        .env_remove("PYTHONOPTIMIZE");
-    let output = run_process(command, None, Duration::from_secs(90))?;
-    let result =
-        serde_json::from_slice::<Value>(&output.stdout).context("扫码系统服务未返回有效状态")?;
-    ensure!(
-        output.status.success() && result["status"] != "failed",
-        "扫码系统服务操作失败：{}",
-        result["error"].as_str().unwrap_or("手机未确认服务状态")
-    );
-    ensure!(
-        result["service"] == "stepx-pairing-v1"
-            && result["package"] == PACKAGE
-            && result["scope"] == "current_device_session"
-            && result["reboot_verified"] == false
-            && result["native_injection"] == false
-            && result["google_launcher_changed"] == false,
-        "扫码系统服务返回的身份或运行范围不符"
-    );
-    Ok(result)
+    anyhow::bail!("请在手机应用内完成配对")
 }
 
 fn configure_pairing_service(
@@ -1020,35 +850,12 @@ fn configure_pairing_service(
 }
 
 fn activate_system_service(adb: &Adb, device: &Device, apk: &Path) -> Result<()> {
-    let transport = device.resolve_active_transport(adb)?;
-    let script = crate::resources::root().join("scripts/companion-boot.py");
-    ensure!(script.is_file(), "缺少伴侣系统服务组件");
-    let mut command = crate::resources::python_command();
-    command.arg(script).arg("activate").arg("--apk").arg(apk)
-        .env("STEPX_SERIAL", &transport).env("STEPX_DEVICE_SERIAL", &device.serial)
-        .env("STEPX_ADB", &adb.path).env_remove("PYTHONOPTIMIZE");
-    let output = run_process(command, None, Duration::from_secs(180))?;
-    let result: Value = serde_json::from_slice(&output.stdout).context("系统服务未返回有效回执")?;
-    ensure!(output.status.success() && result["status"]=="activated" && result["package"]==PACKAGE
-        && result["service_uid"]==1000 && result["signature_verified"]==true && result["system_server_unchanged"]==true,
-        "{}",result["error"].as_str().unwrap_or("系统服务回读未通过"));
-    ensure!(result["boot_installed"]==true,"当前会话服务已就绪，但独立开机恢复未通过校验；请查看安装诊断后重试");
-    ensure!(result["package_update_recovery"]==true,"当前会话权限已恢复，但伴侣更新后的自动恢复未通过校验");
-    Ok(())
+    anyhow::bail!("请在手机应用内开启已授权的服务")
 }
 
 /// Verify companion boot restoration after any installation changes the shared factory entry.
 pub fn complete_boot_setup(adb: &Adb, device: &Device) -> Result<CompanionStatus> {
-    let mut active_device = device.clone();
-    active_device.transport = device.resolve_active_transport(adb)?;
-    let device = &active_device;
-    let apk = installed_apk_snapshot(adb, device)?;
-    activate_system_service(adb, device, apk.path())?;
-    crate::amoo_background::refresh_status(adb, device)?;
-    let status = inspect(adb, device)?;
-    verify_installation(&status)?;
-    ensure!(status.pairing_ready, "系统服务已启用，扫码服务尚未确认就绪");
-    Ok(status)
+    anyhow::bail!("请在手机系统设置中允许伴侣开机运行")
 }
 
 fn installed_apk_snapshot(adb: &Adb, device: &Device) -> Result<tempfile::NamedTempFile> {
@@ -1231,42 +1038,7 @@ fn command_ack(adb: &Adb, device: &Device, op: &str, extras: &[&str]) -> Result<
 }
 
 pub fn ensure_background_execution(adb: &Adb, device: &Device) -> Result<String> {
-    let transport = device.resolve_active_transport(adb)?;
-    let fast_probe = format!(
-        "dumpsys package {PACKAGE} 2>/dev/null || true; \
-         printf '\\n<<<STEPX_FREEZE>>>\\n'; \
-         dumpsys activity freeze whitelist 2>/dev/null || true; \
-         printf '\\n<<<STEPX_IDLE>>>\\n'; \
-         dumpsys deviceidle whitelist 2>/dev/null || cmd deviceidle whitelist 2>/dev/null || true"
-    );
-    if let Ok(raw) = adb.script(&transport, &fast_probe) {
-        let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
-        let (dump, rest) = split_section(&normalized, "<<<STEPX_FREEZE>>>");
-        let (freeze_raw, idle_raw) = split_section(rest, "<<<STEPX_IDLE>>>");
-        let has_perm = granted(dump, PERMISSION);
-        let whitelisted = idle_raw.contains(PACKAGE) || freeze_raw.contains(PACKAGE);
-        if has_perm && whitelisted {
-            return Ok("手机后台运行保障已就绪".to_string());
-        }
-        if has_perm {
-            let fast_whitelist = format!(
-                "cmd deviceidle whitelist +{PACKAGE} 2>/dev/null || true; \
-                 dumpsys activity freeze whiteAdd {PACKAGE} 2>/dev/null || true; \
-                 appops set {PACKAGE} RUN_IN_BACKGROUND allow 2>/dev/null || true; \
-                 appops set {PACKAGE} RUN_ANY_IN_BACKGROUND allow 2>/dev/null || true; \
-                 cmd deviceidle whitelist 2>/dev/null || dumpsys deviceidle whitelist 2>/dev/null || true; \
-                 dumpsys activity freeze whitelist 2>/dev/null || true"
-            );
-            if let Ok(fixed) = adb.script(&transport, &fast_whitelist) {
-                if fixed.contains(PACKAGE) {
-                    return Ok("手机后台运行保障已就绪".to_string());
-                }
-            }
-        }
-    }
-    let apk = installation_apk(&crate::resources::root())?;
-    run_adapter(adb, device, &permission_script()?, apk.path(), "runtime")?;
-    Ok("手机后台运行保障已就绪".to_string())
+    anyhow::bail!("请到手机设置检查伴侣的后台运行权限")
 }
 
 fn require_ready(adb: &Adb, device: &Device) -> Result<()> {

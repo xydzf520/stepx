@@ -14,13 +14,13 @@ use anyhow::Context;
 mod actions;
 mod app_store_state;
 mod desktop_update_state;
-mod release_notes_view;
 mod device_actions;
+mod file_dialog_state;
 mod github_stars;
 mod global_search;
 mod keyboard_input;
 mod recent_files_state;
-mod file_dialog_state;
+mod release_notes_view;
 use recent_files_state::{RecentFilesAction, RecentFilesState};
 mod header_bar;
 use global_search::{SearchAction, SearchState};
@@ -37,29 +37,29 @@ use lan_cast_state::{LanCastAction, LanCastUiState};
 use outcome_apply::{read_result, Outcome};
 mod adb_onboarding;
 mod agent_workbench;
-mod live_calls;
 mod amoo_composer;
 mod amoo_display;
 mod amoo_sync;
 mod amoo_ui_state;
-mod connection_watch;
 mod battery_state;
-mod google_recovery_state;
+mod connection_watch;
 mod context_menu;
 mod context_state;
 mod expansion_state;
+mod google_recovery_state;
+mod live_calls;
 mod message_window;
 mod productivity_state;
 mod reply_motion;
 mod speech_state;
-mod voice_input_state;
 mod voice_capability_state;
+mod voice_input_state;
 use voice_input_state::VoiceInputAction;
 mod text_interaction;
 use amoo_ui_state::{AmooUiAction, AmooUiOutcome, AmooUiState};
 mod backscreen_state;
-mod capsule_motion;
 mod capsule_fulfillment_ui;
+mod capsule_motion;
 #[cfg(feature = "ui-capture")]
 mod chat_first_check;
 #[cfg(feature = "ui-capture")]
@@ -104,12 +104,12 @@ mod studio_lab_state;
 mod studio_state;
 mod theme;
 mod update_state;
+mod wallpaper_state;
+mod weather_state;
 mod widgets;
 #[cfg(feature = "ui-capture")]
 mod window_memory_check;
 mod work_state;
-mod weather_state;
-mod wallpaper_state;
 use wallpaper_state::WallpaperAction;
 mod workspace_state;
 pub(crate) use auto_sync::*;
@@ -241,8 +241,21 @@ impl facloud_ui::assets::AssetProvider for DesktopAssets {
             "qr_group.png" => Ok(std::borrow::Cow::Borrowed(include_bytes!(
                 "../../assets/qr_group.png"
             ))),
-            _ => stepx_companion::release_notes::image_asset(path).or_else(|| stepx_companion::connection_guide::image_asset(path)).or_else(|| icons::asset(path))
-                .or_else(|| stepx_companion::wallpapers::CATALOG.iter().find(|entry| entry.id == path).map(|entry| entry.thumbnail))
+            "aurora-preview.svg" => Ok(std::borrow::Cow::Borrowed(include_bytes!(
+                "../../assets/wallpapers/aurora-preview.svg"
+            ))),
+            "time-preview.svg" => Ok(std::borrow::Cow::Borrowed(include_bytes!(
+                "../../assets/wallpapers/time-preview.svg"
+            ))),
+            _ => stepx_companion::release_notes::image_asset(path)
+                .or_else(|| stepx_companion::connection_guide::image_asset(path))
+                .or_else(|| icons::asset(path))
+                .or_else(|| {
+                    stepx_companion::wallpapers::CATALOG
+                        .iter()
+                        .find(|entry| entry.id == path)
+                        .map(|entry| entry.thumbnail)
+                })
                 .map(std::borrow::Cow::Borrowed)
                 .ok_or_else(|| anyhow::anyhow!("找不到内置资源：{path}")),
         }
@@ -281,9 +294,8 @@ pub fn run() -> Result<()> {
                     .and_then(|guard| guard.as_ref().cloned());
                 if let Some((main_id, view)) = target {
                     if win_id == main_id {
-                        return view.update(app_ctx, |me, vctx| {
-                            me.handle_window_close_request(vctx)
-                        });
+                        return view
+                            .update(app_ctx, |me, vctx| me.handle_window_close_request(vctx));
                     }
                 }
                 platform::app::ApproveTerminateResult::Terminate
@@ -477,7 +489,7 @@ impl Page {
             Self::Phone => "电话",
             Self::Files => "文件",
             Self::AppStore => "应用商店",
-            Self::Wallpapers => "在线壁纸",
+            Self::Wallpapers => "壁纸库",
             Self::Apps => "应用",
             Self::Tools => "小工具",
             Self::Connect => "设备与同步",
@@ -999,6 +1011,7 @@ pub(crate) enum Action {
     WallpaperOpenSettings,
     GoogleSuiteInstall,
     GoogleSuiteInspect,
+    GoogleVerifyStore,
     GoogleSuiteMaintain,
     GoogleSuiteRollback,
     GoogleSuiteSnapshot,
@@ -1020,9 +1033,7 @@ pub(crate) enum Action {
     ConnectGuide(Option<u8>),
     AdbGuide(Option<u8>),
     AdbGuideContinue,
-    GrantDeepAmooPerms,
-    GrantDeepBackScreenPerms,
-    BackScreenToggleHwBreath,
+    OpenCompanionAppSettings,
     // Amoo Desktop Experience Enhancements
     AmooSelectModel(usize),
     AmooToggleLightbox,
@@ -1032,7 +1043,7 @@ pub(crate) enum Action {
     AmooQueryExpress,
     AmooPushPickupCode(String),
     AmooTogglePcControl,
-    AmooToggleBgKeepAlive,
+    OpenAmooAppSettings,
     AmooExecPcCommand(String),
     // Phone extra
     PhoneHangup,
@@ -1236,7 +1247,7 @@ fn default_amoo_sessions() -> Vec<AmooSessionItem> {
                     thinking_steps: vec![
                         "1. 视觉识别「报销发票_1021.png」：提取高德打车电子发票 ¥68.00，归档至 10 月报销单（累计 ¥386.00）".into(),
                         "2. 背屏点阵生成：合成 23×17「赛博闪电」像素矩阵（391 颗 LED）".into(),
-                        "3. 通讯录匹配「李明」(138 0000 9367)，拟定短信正文并触发敏感操作确认".into(),
+                        "3. 通讯录匹配「李明」(138 0013 8000)，拟定短信正文并触发敏感操作确认".into(),
                     ],
                     tools_summary: "归档发票 · 生成背屏图 · 拟定短信".into(),
                     text: None,
@@ -1380,28 +1391,28 @@ fn default_demo_call_logs() -> Vec<CallRecord> {
     let min = 60_000;
     vec![
         CallRecord {
-            number: "138 0000 9367".into(),
+            number: "138 0013 8000".into(),
             name: "李明 · 产品组".into(),
             call_type: 1,
             date_ms: now - 18 * min,
             duration_sec: 265,
         },
         CallRecord {
-            number: "138 0000 0041".into(),
+            number: "139 1024 6688".into(),
             name: "王磊 · 架构师".into(),
             call_type: 2,
             date_ms: now - 95 * min,
             duration_sec: 412,
         },
         CallRecord {
-            number: "138 0000 9765".into(),
+            number: "186 2100 5520".into(),
             name: "顺丰派件员".into(),
             call_type: 3,
             date_ms: now - 180 * min,
             duration_sec: 0,
         },
         CallRecord {
-            number: "138 0000 1985".into(),
+            number: "135 8801 9200".into(),
             name: "张晓楠 · 设计组".into(),
             call_type: 1,
             date_ms: now - 420 * min,
@@ -1414,23 +1425,23 @@ fn default_demo_contacts() -> Vec<ContactEntry> {
     vec![
         ContactEntry {
             name: "李明 · 产品组".into(),
-            number: "138 0000 9367".into(),
+            number: "138 0013 8000".into(),
         },
         ContactEntry {
             name: "王磊 · 架构师".into(),
-            number: "138 0000 0041".into(),
+            number: "139 1024 6688".into(),
         },
         ContactEntry {
             name: "张晓楠 · 设计组".into(),
-            number: "138 0000 1985".into(),
+            number: "135 8801 9200".into(),
         },
         ContactEntry {
             name: "陈思远 · 硬件研发".into(),
-            number: "138 0000 0362".into(),
+            number: "137 6012 3390".into(),
         },
         ContactEntry {
             name: "顺丰速运园区网点".into(),
-            number: "138 0000 9765".into(),
+            number: "186 2100 5520".into(),
         },
     ]
 }
@@ -1618,9 +1629,6 @@ struct Companion {
     wallpaper_preview_rev: u64,
     fcitx5_active: bool,
     input_method: stepx_companion::input_method::Status,
-    deep_amoo_granted: bool,
-    deep_backscreen_granted: bool,
-    backscreen_hw_breath: bool,
     // Amoo Desktop Experience Enhancements
     amoo_model_idx: usize,
     amoo_lightbox_open: bool,
@@ -1628,7 +1636,6 @@ struct Companion {
     amoo_express_open: bool,
     express_parcels: Vec<ExpressParcelInfo>,
     amoo_pc_control_enabled: bool,
-    amoo_bg_keepalive: bool,
     // Job output
     content: String,
     output_page: Page,
@@ -1874,7 +1881,7 @@ impl Companion {
             search: SearchState::default(),
             recent_files: RecentFilesState::default(),
             file_dialog: file_dialog_state::FileDialogState::default(),
-            wallpapers: Default::default(),
+            wallpapers: wallpaper_state::Browser::initial(),
             wallpaper_photo: None,
             wallpaper_job: Default::default(),
             sidebar_scroll: Default::default(),
@@ -2065,7 +2072,7 @@ impl Companion {
             pending_call: None,
             selected_call_sim: None,
             active_call_number: if demo_mode {
-                Some("138 0000 9367".into())
+                Some("138 0013 8000".into())
             } else {
                 None
             },
@@ -2109,9 +2116,6 @@ impl Companion {
             wallpaper_preview_rev: 0,
             fcitx5_active: demo_mode,
             input_method: Default::default(),
-            deep_amoo_granted: demo_mode,
-            deep_backscreen_granted: demo_mode,
-            backscreen_hw_breath: false,
             amoo_model_idx: 0,
             amoo_lightbox_open: std::env::var_os("STEPX_AMOO_LIGHTBOX").is_some()
                 || std::env::args().any(|a| a == "--amoo-lightbox"),
@@ -2129,7 +2133,6 @@ impl Companion {
                 Vec::new()
             },
             amoo_pc_control_enabled: demo_mode,
-            amoo_bg_keepalive: demo_mode,
             content: String::new(),
             output_page: Page::Overview,
             job_page: Page::Overview,
@@ -2223,8 +2226,9 @@ impl Companion {
             weather_snapshot: if cfg!(test) {
                 stepx_companion::weather::WeatherSnapshot::default_for_city("上海")
             } else {
-                stepx_companion::weather::cached_weather_snapshot().unwrap_or_else(||
-                    stepx_companion::weather::WeatherSnapshot::default_for_city("上海"))
+                stepx_companion::weather::cached_weather_snapshot().unwrap_or_else(|| {
+                    stepx_companion::weather::WeatherSnapshot::default_for_city("上海")
+                })
             },
             weather_selected_day: 0,
             weather_fetch: Default::default(),
@@ -2320,6 +2324,8 @@ impl Companion {
             me.reveal_latest_chat();
         } else if me.page == Page::Sms {
             Self::scroll_to_end(&me.scroll_aux);
+        } else if me.page == Page::Wallpapers {
+            Self::scroll_to_end(&me.sidebar_scroll);
         }
         let has_stepx_candidate = me
             .devices
@@ -2621,14 +2627,18 @@ impl Companion {
         }
         self.amoo_ui.snapshot_job = None;
         if let Some(handle) = self.work.handle.take() {
-            handle.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            handle
+                .cancel
+                .store(true, std::sync::atomic::Ordering::SeqCst);
         }
         self.work.running = false;
         if self.workspace.running.is_some() {
             self.workspace_stop();
         }
         if let Some(handle) = self.studio_lab.handle.take() {
-            handle.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            handle
+                .cancel
+                .store(true, std::sync::atomic::Ordering::SeqCst);
         }
         stepx_companion::studio_lab::shutdown_all_previews();
         if let Some(job) = &self.updates.transfer {
@@ -2707,17 +2717,17 @@ impl Companion {
                 let page = self.page;
                 let tool = self.tool_page;
                 let in_flight = self.take_or_infer_in_flight(label);
-                let mut operation = self
-                    .interaction
-                    .active_operation
-                    .clone()
-                    .unwrap_or_else(|| {
-                        interaction::OperationFailure::for_action(
-                            &Action::ReviewHistory,
-                            self.page,
-                            Some(captured_serial.clone()),
-                        )
-                    });
+                let mut operation =
+                    self.interaction
+                        .active_operation
+                        .clone()
+                        .unwrap_or_else(|| {
+                            interaction::OperationFailure::for_action(
+                                &Action::ReviewHistory,
+                                self.page,
+                                Some(captured_serial.clone()),
+                            )
+                        });
                 operation.label = label
                     .trim_start_matches("正在")
                     .trim_end_matches(['…', '.', ' '])
@@ -3575,6 +3585,7 @@ impl Companion {
                 // when --capture-ui fires.
                 self.page = Page::Tools;
                 self.tool_page = Some(ToolPage::Google);
+                self.google_recovery.request_manual_inspect();
                 use std::io::Write as _;
                 let _ = writeln!(
                     std::io::stderr(),
@@ -3587,10 +3598,13 @@ impl Companion {
             && !self.busy
             && !self.initializing
             && self.page == Page::Amoo
-            && self
-                .selected
-                .as_ref()
-                .is_some_and(|d| std::env::var("STEPX_VERIFY_SERIAL").ok().is_some_and(|serial| !serial.is_empty() && (d.serial == serial || d.transport == serial)))
+            && self.selected.as_ref().is_some_and(|d| {
+                std::env::var("STEPX_VERIFY_SERIAL")
+                    .ok()
+                    .is_some_and(|serial| {
+                        !serial.is_empty() && (d.serial == serial || d.transport == serial)
+                    })
+            })
         {
             static SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if !SENT.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -3734,6 +3748,10 @@ impl Companion {
                 || (self.page == Page::Tools && self.tool_page == Some(ToolPage::Weather))
                 || (!self.busy
                     && self.selected.is_some()
+                    && (self.page != Page::Tools
+                        || self.tool_page != Some(ToolPage::Google)
+                        || self.google_suite.checked
+                        || !self.google_recovery.inspection_error.is_empty())
                     && !self.work_previews_loading()
                     && (!(matches!(
                         self.page,
@@ -4126,7 +4144,10 @@ impl View for Companion {
                 .with_child(adb_onboarding::Inert(tree).finish())
                 .with_child(self.adb_guide_modal(step))
                 .finish()
-        } else if let Some(viewer) = self.wallpaper_lightbox().or_else(|| self.amoo_image_viewer()) {
+        } else if let Some(viewer) = self
+            .wallpaper_lightbox()
+            .or_else(|| self.amoo_image_viewer())
+        {
             has_image_viewer = true;
             Stack::new()
                 .with_child(adb_onboarding::Inert(tree).finish())
@@ -4156,7 +4177,16 @@ impl View for Companion {
             active: self.focus.is_some(),
             multiline: matches!(
                 self.focus,
-                Some(F_WORK_PROMPT | F_AMOO | F_SMS_BODY | F_LAB_PROMPT | F_BACK_PROMPT | F_CAPSULE_PROMPT | F_HOME_AGENT_PROMPT | F_AGENT_REQUEST)
+                Some(
+                    F_WORK_PROMPT
+                        | F_AMOO
+                        | F_SMS_BODY
+                        | F_LAB_PROMPT
+                        | F_BACK_PROMPT
+                        | F_CAPSULE_PROMPT
+                        | F_HOME_AGENT_PROMPT
+                        | F_AGENT_REQUEST
+                )
             ),
             composing: self
                 .focus
@@ -4218,18 +4248,15 @@ impl Companion {
             .as_ref()
             .map(|d| d.serial.as_str())
             .unwrap_or("");
-        assert_eq!(
-            serial, "STEPXTEST8DB89E4B8927",
-            "must connect to STEPXTEST8DB89E4B8927"
-        );
-        let target_dir = PathBuf::from(
-            "/home/stepx-user/.gemini/antigravity/brain/23f6eb3f-adb6-4b5e-b038-9d4d067d6cd7",
-        );
-        let _ = std::fs::create_dir_all(&target_dir);
-        let out_dir = self.capture.clone().unwrap_or_else(|| target_dir.clone());
+        let expected = std::env::var("STEPX_TEST_SERIAL")
+            .expect("set STEPX_TEST_SERIAL to the device selected for the live test");
+        assert_eq!(serial, expected, "unexpected live test device");
+        let out_dir = self.capture.clone().unwrap_or_else(|| {
+            std::env::temp_dir().join("stepx-home-live")
+        });
+        std::fs::create_dir_all(&out_dir).expect("create home live capture directory");
         let save_shot = |ctx: &mut ViewContext<Self>, name: &str| {
             let path = out_dir.join(name);
-            let brain_path = target_dir.join(name);
             if let Some(window) = ctx.windows().platform_window(ctx.window_id()) {
                 window
                     .as_ctx()
@@ -4242,15 +4269,6 @@ impl Companion {
                             image::ColorType::Rgba8,
                         )
                         .expect("save live home screenshot");
-                        if brain_path != path {
-                            let _ = image::save_buffer(
-                                &brain_path,
-                                &frame.data,
-                                frame.width,
-                                frame.height,
-                                image::ColorType::Rgba8,
-                            );
-                        }
                     }));
             }
         };

@@ -1,14 +1,18 @@
 # 手机壁纸
 
-在 StepX 桌面客户端打开左侧「在线 → 在线壁纸」。浏览和保存原图可以直接在电脑上进行，应用壁纸时再连接手机。电脑负责选图、向手机上的 Amoo 提交生图请求，以及查看和发送生成的原图。手机按实际屏幕尺寸预览、裁切和应用。首次打开时，客户端会在所选手机上安装随包提供的 StepX 壁纸组件。组件支持 Android 13 及以上版本，独立运行后可以断开电脑连接。
+桌面入口在左侧「服务 → 壁纸库」，紧接应用商店。精选可直接浏览，在线图库可以翻页，点图再读取原图。需要发送图片或预览动态壁纸时，连接手机并安装支持壁纸库的 StepX伴侣（0.1.48 起）。手机可从 StepX伴侣首页的「更多工具 → 壁纸库」独立使用；图库、裁切和动态壁纸都内置在伴侣。
 
 | 入口 | 操作 |
 | --- | --- |
-| 在线图库 | 翻页浏览 CalyxOS 手机壁纸，点击缩略图进入大图预览，可切换前后作品、查看作者和许可、保存到电脑，或发送原图到手机调整取景。图库支持手动刷新。 |
+| 在线图库 | 按来源与题材筛选 CalyxOS、KDE Plasma、GNOME、Openverse、Wikimedia Commons 和 NASA 图像库的作品，翻页浏览，点击缩略图进入大图预览，可切换前后作品、查看作者和许可、保存到电脑，或发送原图到手机调整取景。右键或点卡片「…」可收藏、保存原图、发送到手机、查看来源或许可。 |
 | 精选壁纸 | 五张 CC0 摄影作品自带缩略图。打开大图时，电脑下载固定版本的原图，核对 SHA-256 后缓存。 |
 | 自己的照片 | 点「选择电脑照片」选择电脑图片，单张最大 64 MiB。常规 JPEG、PNG、WebP 可以在电脑预览，超高像素照片以及 HEIC、HEIF、AVIF 交给手机按其解码能力预览。也可以点「打开手机相册」，在手机的系统选择器中授权选中的那张照片。 |
 | 用 Amoo 生成 | 描述画面、色彩和风格，点「生成壁纸」。Amoo 会收到手机宽高比与构图要求。在生成的图片卡片上查看大图，点「设为手机壁纸」进入手机预览。生图取决于手机账号的服务和额度。 |
-| 动态壁纸 | 点「预览动态壁纸」，在手机上观看「极光山峦」，再通过系统界面选择应用位置并确认。 |
+| 动态壁纸 | 在独立标签里选择「极光山峦」或「动态时辰」，点「在手机预览」。以系统显示的可选位置为准，确认后才会应用。 |
+
+手机伴侣 0.1.49 起和电脑共用在线来源与题材目录；当前版本包含 CalyxOS、KDE Plasma、GNOME、Openverse、Wikimedia Commons 和 NASA 图像库。手机可长按作品收藏、查看来源或许可。手机使用随伴侣内置的授权目录核对 CalyxOS 作品，Openverse、Wikimedia 和 NASA 目录则核验 API 返回的逐作品许可、来源域名、图片尺寸与格式；未通过核验的作品不会展示。手机分页读取缩略图，并在打开详情后下载原图；离线时使用上次可用的目录和已缓存图片。图库刷新不会更改当前壁纸。
+
+旧独立壁纸 App 与伴侣的动态壁纸是不同的 Android 服务。若手机当前使用旧 App 的动态效果，请先在伴侣里预览并确认替换，再按需从系统卸载旧 App。
 
 从电脑传入的图片先写到所选 Android 用户的应用私有缓存。手机核对 SHA-256 后才开放预览，传输中断可以重试。个人照片的静态设置在手机本地完成。
 
@@ -51,6 +55,6 @@ Android 负责展示动态壁纸的确认页和可选位置。部分固件只提
 | 动态壁纸 | 先取消系统预览，核对原壁纸，再确认应用，观察不同时刻的画面和桌面滑动。重新打开预览，检查桌面与预览分别工作。 |
 | 生命周期与能耗 | 切入全屏应用、熄屏并唤醒，核对隐藏期间停止刷新、恢复后继续绘制。在普通与省电模式比较帧间隔，记录机型、固件和亮度后再比较耗电。 |
 
-在线目录来自 CalyxOS 面向 Android 的壁纸项目，具体作品的署名与许可在预览中显示。[CalyxOS 上游图库](https://github.com/CalyxOS/wallpapers)
+在线目录来自多个开放来源：CalyxOS 面向 Android 的壁纸项目、KDE/GNOME 固定版本合集、Openverse 的开放许可搜索、Wikimedia Commons 精选图片，以及 NASA 图像库。具体作品的署名、来源与许可/使用条款在预览和右键菜单中显示。NASA 内容按 NASA 媒体使用条款展示；少量第三方权利作品会被目录规则排除。[CalyxOS 上游图库](https://github.com/CalyxOS/wallpapers) · [Openverse](https://openverse.org/) · [Wikimedia Commons](https://commons.wikimedia.org/) · [NASA 媒体使用条款](https://www.nasa.gov/nasa-brand-center/images-and-media/)
 
-五张精选原图来自 elementary OS 壁纸项目。各作品的标题、作者和原作链接收录在组件的素材说明中。[固定版本的上游图库](https://github.com/elementary/wallpapers/tree/e5d614c1ad9190c2b2568f88ee9614a787c686ed/backgrounds) · [逐图授权与署名](../desktop/wallpaper-app/NOTICE.md) · [Android 照片选择器](https://developer.android.com/training/data-storage/shared/photo-picker)
+五张精选原图来自 elementary OS 壁纸项目。各作品的标题、作者和原作链接收录在伴侣的素材说明中。[固定版本的上游图库](https://github.com/elementary/wallpapers/tree/e5d614c1ad9190c2b2568f88ee9614a787c686ed/backgrounds) · [逐图授权与署名](../desktop/companion-app/WALLPAPER_NOTICE.md) · [Android 照片选择器](https://developer.android.com/training/data-storage/shared/photo-picker)

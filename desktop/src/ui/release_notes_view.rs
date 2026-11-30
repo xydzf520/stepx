@@ -19,9 +19,9 @@ fn destination_icon(d: Destination) -> UiIcon {
         Destination::History => UiIcon::File,
         Destination::Studio | Destination::AppStore => UiIcon::Apps,
         Destination::Alarms => UiIcon::Clock,
-        Destination::Gallery => UiIcon::Image,
+        Destination::Gallery | Destination::Wallpapers => UiIcon::Image,
         Destination::BackScreen => UiIcon::Matrix,
-        Destination::Tools => UiIcon::Tools,
+        Destination::Tools | Destination::GooglePlay => UiIcon::Tools,
         Destination::Connect => UiIcon::Wifi,
         Destination::Account => UiIcon::User,
         Destination::Settings => UiIcon::Settings,
@@ -232,7 +232,9 @@ impl Companion {
                         self.button(
                             &format!("release-video-chapter-{}", chapter.second),
                             format!("{} · {}s", chapter.title, chapter.second),
-                            Action::DesktopUpdate(Update::SeekVideoTo(chapter.second)),
+                            Action::DesktopUpdate(Update::SeekVideoToFrame(
+                                chapter.frame.unwrap_or(chapter.second * video.fps),
+                            )),
                             Btn::Ghost,
                         )
                     })
@@ -247,7 +249,7 @@ impl Companion {
             ),
             controls,
             self.text(
-                "真实客户端操作录屏 · 演示数据 · 无声音 · 当前窗口内播放",
+                &video.caption,
                 MICRO,
                 p.text3,
             ),
@@ -420,7 +422,10 @@ impl Companion {
                 self.wrap(vec![
                     self.button_icon(
                         "release-watch-demo",
-                        "看 39 秒操作实录",
+                        notes.video.as_ref().map_or_else(
+                            || "看操作实录".to_string(),
+                            |video| format!("看 {} 秒操作实录", video.duration_seconds),
+                        ),
                         UiIcon::Play,
                         Action::DesktopUpdate(Update::ExpandVideo),
                         Btn::Primary,
