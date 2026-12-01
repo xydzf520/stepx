@@ -540,9 +540,13 @@ impl Companion {
                         _ => UiIcon::BatteryEmpty,
                     }
                 };
-                let battery_color = if battery.is_some_and(|b| b.charging() || b.full()) { p.success }
-                    else if metrics.battery_level.is_some_and(|v| v <= 20) { p.warning }
-                    else { p.text2 };
+                let battery_color = if battery.is_some_and(|b| b.charging() || b.full()) {
+                    p.success
+                } else if metrics.battery_level.is_some_and(|v| v <= 20) {
+                    p.warning
+                } else {
+                    p.text2
+                };
                 let title = if d.model.contains("StepX") {
                     d.model.clone()
                 } else {
@@ -583,19 +587,23 @@ impl Companion {
                             ),
                             self.line_w(title, CAPTION, p.text, Weight::Semibold),
                         ))
-                        .with_child(self.hstack(
-                            4.,
-                            vec![
-                                self.device_connection_icons("sidebar-connection", d),
-                                self.status_icon(
-                                    "sidebar-battery",
-                                    &self.battery_hint(),
-                                    battery_icon,
-                                    battery_color,
-                                ),
-                                ConstrainedBox::new(self.line(detail, 10.5, battery_color)).with_width(32.).finish(),
-                            ],
-                        ))
+                        .with_child(
+                            self.hstack(
+                                4.,
+                                vec![
+                                    self.device_connection_icons("sidebar-connection", d),
+                                    self.status_icon(
+                                        "sidebar-battery",
+                                        &self.battery_hint(),
+                                        battery_icon,
+                                        battery_color,
+                                    ),
+                                    ConstrainedBox::new(self.line(detail, 10.5, battery_color))
+                                        .with_width(32.)
+                                        .finish(),
+                                ],
+                            ),
+                        )
                         .finish(),
                 )
                 .finish();
@@ -656,7 +664,10 @@ impl Companion {
         };
 
         let connected = self.selected.is_some();
-        let data_stalled = self.selected.as_ref().is_some_and(stepx_companion::push::message_data_stalled);
+        let data_stalled = self
+            .selected
+            .as_ref()
+            .is_some_and(stepx_companion::push::message_data_stalled);
         let sync_pct = self.auto_sync.overall_percent();
         let details_open = self.page == Page::Connect;
         let (sync_line, sync_badge): (String, &'static str) = {
@@ -1156,7 +1167,7 @@ impl Companion {
                             self.page == Page::Tools,
                             SidebarBadge::None,
                         ),
-                        self.nav_group_title("在线", false),
+                        self.nav_group_title("服务", false),
                         self.nav_item_with_match(
                             "app-store",
                             UiIcon::Download,
@@ -1168,7 +1179,7 @@ impl Companion {
                         self.nav_item_with_match(
                             "wallpapers",
                             UiIcon::Image,
-                            "在线壁纸",
+                            "壁纸库",
                             Page::Wallpapers,
                             self.page == Page::Wallpapers,
                             SidebarBadge::None,
@@ -1186,7 +1197,13 @@ impl Companion {
                         .with_main_axis_size(MainAxisSize::Max)
                         .with_main_axis_alignment(MainAxisAlignment::SpaceBetween)
                         .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-                        .with_child(Expanded::new(1., self.pane_scroll(self.sidebar_scroll.clone(), top_group)).finish())
+                        .with_child(
+                            Expanded::new(
+                                1.,
+                                self.pane_scroll(self.sidebar_scroll.clone(), top_group),
+                            )
+                            .finish(),
+                        )
                         .with_child(self.nav_item_with_match(
                             "sidebar-settings",
                             UiIcon::Settings,
@@ -1773,15 +1790,26 @@ impl Companion {
             let code = parcel.pickup_code.trim();
             let tracking = parcel.tracking_no.trim();
             if code.is_empty()
-                || self.push.prefs.dismissed_pickup_codes.contains(&code.to_uppercase())
-                || self.push.prefs.dismissed_pickup_codes.contains(&tracking.to_uppercase())
+                || self
+                    .push
+                    .prefs
+                    .dismissed_pickup_codes
+                    .contains(&code.to_uppercase())
+                || self
+                    .push
+                    .prefs
+                    .dismissed_pickup_codes
+                    .contains(&tracking.to_uppercase())
             {
                 continue;
             }
             let parcel_ts = self.express_parcel_timestamp_ms(parcel, now_ms);
             if parcel_ts <= 0
                 || now_ms.saturating_sub(parcel_ts) > express_pickup_ttl_ms
-                || self.push.parcel_receipts.is_completed(code, tracking, parcel_ts)
+                || self
+                    .push
+                    .parcel_receipts
+                    .is_completed(code, tracking, parcel_ts)
             {
                 continue;
             }
@@ -1791,7 +1819,11 @@ impl Companion {
             keys.push(format!("capsule:{cap_id}"));
             if is_dismissed(&cap_id)
                 || self.reminder_governance.is_any_key_suppressed(
-                    &keys, Some(parcel_ts), Some(&parcel.status), None, now_ms,
+                    &keys,
+                    Some(parcel_ts),
+                    Some(&parcel.status),
+                    None,
+                    now_ms,
                 )
             {
                 continue;
@@ -2118,8 +2150,8 @@ impl Companion {
             .effective_ttl_ms(ReminderCategory::OtpCode);
         let sms_silent = self.push.prefs.effective_popup_mode("com.android.mms")
             == stepx_companion::desktop_notify::PopupMode::Silent;
-        let otp_candidate: Option<(String, String)> =
-            ((self.selected.is_some() || self.demo_mode) && !sms_silent)
+        let otp_candidate: Option<(String, String)> = ((self.selected.is_some() || self.demo_mode)
+            && !sms_silent)
             .then(|| {
                 self.push
                     .snapshot
@@ -2593,8 +2625,12 @@ impl Companion {
                 },
                 primary_label: "回拨",
                 primary_action: match &missed_item.popup_widget {
-                    super::notification_center_state::NotificationPopupWidget::CallerBadge { number, .. } =>
-                        Action::LiveCall(super::live_calls::LiveCallAction::CallBack(number.clone())),
+                    super::notification_center_state::NotificationPopupWidget::CallerBadge {
+                        number,
+                        ..
+                    } => Action::LiveCall(super::live_calls::LiveCallAction::CallBack(
+                        number.clone(),
+                    )),
                     _ => Action::Page(Page::Phone),
                 },
                 copy_value: None,
@@ -2756,17 +2792,22 @@ impl Companion {
                 .iter()
                 .find(|ev| {
                     let occurrence = self.calendar_event_action_limit(ev.id).is_some();
-                    let suffix = if occurrence { format!("{}:{}", ev.id, ev.dtstart) } else { ev.id.to_string() };
+                    let suffix = if occurrence {
+                        format!("{}:{}", ev.id, ev.dtstart)
+                    } else {
+                        ev.id.to_string()
+                    };
                     let capsule_id = format!("cal-{suffix}");
                     let notification_id = format!("calendar:{suffix}");
-                    let mut c_keys = if occurrence { vec![] } else { canonical_keys_for_calendar_event(ev.id) };
+                    let mut c_keys = if occurrence {
+                        vec![]
+                    } else {
+                        canonical_keys_for_calendar_event(ev.id)
+                    };
                     c_keys.push(format!("capsule:{capsule_id}"));
                     !ev.title.trim().is_empty()
                         && !self.calendar_event_is_completed(ev)
-                        && !self
-                            .notification_center
-                            .read_ids
-                            .contains(&notification_id)
+                        && !self.notification_center.read_ids.contains(&notification_id)
                         && !self
                             .notification_center
                             .dismissed_ids
@@ -2792,7 +2833,9 @@ impl Companion {
                 items.push(TopBarLiveCapsuleItem {
                     id: if self.calendar_event_action_limit(ev.id).is_some() {
                         format!("cal-{}:{}", ev.id, ev.dtstart)
-                    } else { format!("cal-{}", ev.id) },
+                    } else {
+                        format!("cal-{}", ev.id)
+                    },
                     tag: "stepx_schedule".into(),
                     icon: UiIcon::Calendar,
                     kind: TopBarCapsuleKind::ScheduleOrAlarm,
@@ -2813,7 +2856,9 @@ impl Companion {
                         short_sig
                     },
                     primary_label: "查看日程",
-                    primary_action: Action::BackScreen(BackScreenAction::CalendarOpenOccurrence(ev.id, ev.dtstart)),
+                    primary_action: Action::BackScreen(BackScreenAction::CalendarOpenOccurrence(
+                        ev.id, ev.dtstart,
+                    )),
                     copy_value: None,
                     complete_label: "✓ 已知晓",
                     pickup_code: None,
@@ -3255,7 +3300,10 @@ impl Companion {
                 let (domain, metric) = Self::live_capsule_text(item);
                 Visual {
                     id: item.id.clone(),
-                    revision: item.id.starts_with("fulfillment-").then(|| item.pill_text.clone()),
+                    revision: item
+                        .id
+                        .starts_with("fulfillment-")
+                        .then(|| item.pill_text.clone()),
                     icon: item.icon,
                     accent: Self::live_capsule_island_accent(item),
                     domain,
@@ -3700,10 +3748,20 @@ impl Companion {
 
                 #[cfg(feature = "ui-capture")]
                 let (primary_btn, done_btn) = {
-                    let action = if item.copy_value.is_some() { "copy" } else { "primary" };
+                    let action = if item.copy_value.is_some() {
+                        "copy"
+                    } else {
+                        "primary"
+                    };
                     (
-                        crate::ui::scenario_check::control(format!("live-capsule-{action}-{_idx}"), primary_btn),
-                        crate::ui::scenario_check::control(format!("live-capsule-done-{_idx}"), done_btn),
+                        crate::ui::scenario_check::control(
+                            format!("live-capsule-{action}-{_idx}"),
+                            primary_btn,
+                        ),
+                        crate::ui::scenario_check::control(
+                            format!("live-capsule-done-{_idx}"),
+                            done_btn,
+                        ),
                     )
                 };
 
@@ -3758,8 +3816,10 @@ impl Companion {
                     card_el,
                 );
                 #[cfg(feature = "ui-capture")]
-                let card_el =
-                    crate::ui::scenario_check::control(format!("live-capsule-card-{_idx}"), card_el);
+                let card_el = crate::ui::scenario_check::control(
+                    format!("live-capsule-card-{_idx}"),
+                    card_el,
+                );
                 card_rows.push(card_el);
             }
         }
@@ -3822,18 +3882,16 @@ impl Companion {
         .with_corner_radius(CornerRadius::with_bottom(Radius::Pixels(11.)))
         .finish();
 
-        let popover = ConstrainedBox::new(
-            popover_surface(
-                Flex::column()
-                    .with_main_axis_size(MainAxisSize::Min)
-                    .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
-                    .with_child(header)
-                    .with_child(Shrinkable::new(1., body_section).finish())
-                    .with_child(footer_bar)
-                    .finish(),
-                p,
-            ),
-        )
+        let popover = ConstrainedBox::new(popover_surface(
+            Flex::column()
+                .with_main_axis_size(MainAxisSize::Min)
+                .with_cross_axis_alignment(CrossAxisAlignment::Stretch)
+                .with_child(header)
+                .with_child(Shrinkable::new(1., body_section).finish())
+                .with_child(footer_bar)
+                .finish(),
+            p,
+        ))
         .with_width(420.)
         .finish();
 
@@ -4000,7 +4058,10 @@ impl facloud_ui::Element for LiveCapsuleOverlayStack {
         };
 
         if let Some(pos) = pointer_pos {
-            if self.card_bounds.is_some_and(|rect| rect.contains_point(pos)) {
+            if self
+                .card_bounds
+                .is_some_and(|rect| rect.contains_point(pos))
+            {
                 let _ = self.popover.dispatch_event(event, ctx, app);
                 return true;
             }
@@ -4060,10 +4121,12 @@ impl Companion {
             TopBarCapsuleKind::AmooTask => ReminderCategory::LedgerAndTaskIssue,
         };
         let mut keys = vec![format!("capsule:{}", item.id)];
-        if !fulfillment && matches!(
-            item.kind,
-            TopBarCapsuleKind::InstantDelivery | TopBarCapsuleKind::TravelMobility
-        ) {
+        if !fulfillment
+            && matches!(
+                item.kind,
+                TopBarCapsuleKind::InstantDelivery | TopBarCapsuleKind::TravelMobility
+            )
+        {
             keys.extend(canonical_keys_for_delivery(
                 &item.domain_badge,
                 item.notif_key.as_deref(),
@@ -4097,10 +4160,11 @@ impl Companion {
             .find(|k| !k.starts_with("capsule:"))
             .cloned()
             .unwrap_or_else(|| format!("capsule:{}", item.id));
-        let (mute_source_key, mute_source_label) = if fulfillment || matches!(
-            item.kind,
-            TopBarCapsuleKind::InstantDelivery | TopBarCapsuleKind::TravelMobility
-        ) {
+        let (mute_source_key, mute_source_label) = if fulfillment
+            || matches!(
+                item.kind,
+                TopBarCapsuleKind::InstantDelivery | TopBarCapsuleKind::TravelMobility
+            ) {
             (
                 format!("delivery:{}", item.domain_badge),
                 item.domain_badge.clone(),
@@ -4286,26 +4350,43 @@ mod tests {
         app.demo_mode = true;
         let start = chrono::Local::now().timestamp_millis() + 3_600_000;
         let first = stepx_companion::toolbox::PhoneCalendarEvent {
-            id: 71, title: "例行项目周会".into(), dtstart: start,
-            dtend: start + 3_600_000, recurring: Some(true), ..Default::default()
+            id: 71,
+            title: "例行项目周会".into(),
+            dtstart: start,
+            dtend: start + 3_600_000,
+            recurring: Some(true),
+            ..Default::default()
         };
-        app.back_screen.stepos_suite.calendar_events = vec![first.clone(),
+        app.back_screen.stepos_suite.calendar_events = vec![
+            first.clone(),
             stepx_companion::toolbox::PhoneCalendarEvent {
-                dtstart: start + 7 * 86_400_000, dtend: start + 7 * 86_400_000 + 3_600_000,
+                dtstart: start + 7 * 86_400_000,
+                dtend: start + 7 * 86_400_000 + 3_600_000,
                 ..first.clone()
-            }];
+            },
+        ];
         // All legacy series-wide markers remain stored, but cannot hide a new occurrence.
         app.back_screen.completed_calendar_events.insert(71);
-        app.back_screen.dismissed_capsule_ids.insert("cal-71".into());
-        app.notification_center.read_ids.insert("calendar:71".into());
-        let current = app.collect_top_bar_live_capsules().into_iter()
-            .find(|item| item.id.starts_with("cal-71:")).unwrap();
+        app.back_screen
+            .dismissed_capsule_ids
+            .insert("cal-71".into());
+        app.notification_center
+            .read_ids
+            .insert("calendar:71".into());
+        let current = app
+            .collect_top_bar_live_capsules()
+            .into_iter()
+            .find(|item| item.id.starts_with("cal-71:"))
+            .unwrap();
         assert_eq!(current.id, format!("cal-71:{start}"));
         assert!(matches!(current.primary_action,
             Action::BackScreen(BackScreenAction::CalendarOpenOccurrence(71, at)) if at == start));
         app.complete_capsule_item(&current.id, None, None, None, None);
-        let next = app.collect_top_bar_live_capsules().into_iter()
-            .find(|item| item.id.starts_with("cal-71:")).unwrap();
+        let next = app
+            .collect_top_bar_live_capsules()
+            .into_iter()
+            .find(|item| item.id.starts_with("cal-71:"))
+            .unwrap();
         assert_eq!(next.id, format!("cal-71:{}", start + 7 * 86_400_000));
         assert!(app.back_screen.completed_calendar_events.contains(&71));
     }
@@ -4390,8 +4471,8 @@ mod tests {
         item.metric = "预计 20:30~20:50 送达".into();
         assert_eq!(Companion::live_capsule_text(&item).1, "20:30~20:50");
         item.kind = TopBarCapsuleKind::MissedCall;
-        item.title = "13800009367".into();
-        assert_eq!(Companion::live_capsule_text(&item).1, "13800009367");
+        item.title = "13800138000".into();
+        assert_eq!(Companion::live_capsule_text(&item).1, "13800138000");
         item.kind = TopBarCapsuleKind::ScheduleOrAlarm;
         item.tag = "stepx_schedule".into();
         item.pill_text = "13:30".into();
@@ -4470,7 +4551,7 @@ mod tests {
             },
             Message {
                 provider_id: Some(2),
-                address: "+8613800009367".into(),
+                address: "+8613800138000".into(),
                 body: "第一条新消息".into(),
                 date_ms: now_ms - 60_000,
                 outgoing: false,
@@ -4480,7 +4561,7 @@ mod tests {
             },
             Message {
                 provider_id: Some(3),
-                address: "13800009367".into(),
+                address: "13800138000".into(),
                 body: "同一会话第二条新消息".into(),
                 date_ms: now_ms - 30_000,
                 outgoing: false,
@@ -4503,18 +4584,18 @@ mod tests {
         // Stale thread is marked read; 2 distinct fresh threads remain
         assert_eq!(app.fresh_unread_sms_thread_count(), 2);
 
-        // Selecting 13800009367 records it in read_sms_addresses and persists across re-polls
-        app.selected_thread = Some("13800009367".into());
-        app.mark_sms_thread_read("13800009367");
+        // Selecting 13800138000 records it in read_sms_addresses and persists across re-polls
+        app.selected_thread = Some("13800138000".into());
+        app.mark_sms_thread_read("13800138000");
         assert_eq!(app.fresh_unread_sms_thread_count(), 1);
 
-        // Re-applying fresh ADB poll with read=false on 13800009367 keeps it read
+        // Re-applying fresh ADB poll with read=false on 13800138000 keeps it read
         app.selected_thread = Some("95555".into());
         app.mark_sms_thread_read("95555");
         app.apply_sms_data(Ok(vec![
             Message {
                 provider_id: Some(2),
-                address: "+8613800009367".into(),
+                address: "+8613800138000".into(),
                 body: "第一条新消息".into(),
                 date_ms: now_ms - 60_000,
                 outgoing: false,
@@ -4578,7 +4659,7 @@ mod tests {
                 thread_id: "wx_group_stepx_harbor".into(),
                 package_name: "com.tencent.mm".into(),
                 app_name: "微信".into(),
-                title: "演示交流小组".into(),
+                title: "STEPX星辰停泊港".into(),
                 last_message: "[有人@我] 窝-StepX: @倒影颠倒\u{2005}老大最近有啥新科研吗".into(),
                 last_sender: "窝-StepX".into(),
                 last_timestamp_ms: now_ms - 30_000,
@@ -4735,12 +4816,12 @@ mod tests {
         }];
         app.notification_center.items.push(
             super::notification_center_state::UnifiedNotificationItem {
-                id: "missed-call:13800009367:100".into(),
+                id: "missed-call:13800138000:100".into(),
                 package_name: "com.android.server.telecom".into(),
                 visual: super::notification_center_state::NotificationVisualKind::MissedCall,
                 source_badge: "未接来电".into(),
                 title: "李明 · 产品组".into(),
-                summary: "138 0000 9367 · 点击快速回短信".into(),
+                summary: "138 0013 8000 · 点击快速回短信".into(),
                 unread: true,
                 ..Default::default()
             },
@@ -4758,7 +4839,7 @@ mod tests {
         assert!(
             capsules
                 .iter()
-                .any(|c| c.id == "missed-call:13800009367:100" && c.domain_badge == "未接来电"),
+                .any(|c| c.id == "missed-call:13800138000:100" && c.domain_badge == "未接来电"),
             "Expected missed call capsule"
         );
 
@@ -4780,7 +4861,7 @@ mod tests {
         assert!(!after_silent.iter().any(|c| c.id == "alarm-3001"));
         assert!(!after_silent
             .iter()
-            .any(|c| c.id == "missed-call:13800009367:100"));
+            .any(|c| c.id == "missed-call:13800138000:100"));
     }
 
     #[test]

@@ -2162,6 +2162,7 @@ impl Companion {
                 }
             }
             Action::ClearContent => self.content.clear(),
+            Action::McpDirectory(command) => self.mcp_command(command, ctx),
             Action::CopyText(text, msg) => {
                 ctx.clipboard()
                     .write(ClipboardContent::plain_text(text.clone()));
@@ -2459,17 +2460,6 @@ impl Companion {
                         .into()
                 } else {
                     "已暂停「手机 Amoo 控制电脑」远控通道".into()
-                };
-            }
-            Action::AmooToggleBgKeepAlive => {
-                self.amoo_bg_keepalive = !self.amoo_bg_keepalive;
-                if self.amoo_bg_keepalive && self.selected.is_some() {
-                    return false; // Fall through to handle_device_action to grant deep perms
-                }
-                self.status = if self.amoo_bg_keepalive {
-                    "已开启 Amoo 后台常驻防杀守护 (oom_score_adj = -800)".into()
-                } else {
-                    "已关闭 Amoo 后台强制保活".into()
                 };
             }
             Action::Context(action) => self.handle_context_action(action),
@@ -2776,9 +2766,9 @@ impl Companion {
                     Some(ToolPage::Services) => Action::InspectServices,
                     Some(ToolPage::Screen) => Action::Screenshot,
                     Some(ToolPage::Device) => Action::Summary,
+                    Some(ToolPage::McpHub) => Action::McpDirectory(mcp_directory_view::Command::Refresh),
                     Some(
                         ToolPage::Clipboard
-                        | ToolPage::McpHub
                         | ToolPage::AiSafety
                         | ToolPage::Wellbeing,
                     ) => {

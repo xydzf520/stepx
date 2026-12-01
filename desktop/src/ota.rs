@@ -16,76 +16,6 @@ use std::{
     time::Duration,
 };
 
-const PROBE: &[u8] = include_bytes!("../assets/stepx-ota.jar");
-const REMOTE_DIR: &str = "/data/local/tmp/stepx-companion";
-const REMOTE_OTA_JAR: &str = "/data/local/tmp/stepx-companion/stepx-ota.jar";
-
-static VERIFIED_OTA_CACHE: OnceLock<Mutex<HashSet<(String, usize)>>> = OnceLock::new();
-
-fn ota_cache() -> &'static Mutex<HashSet<(String, usize)>> {
-    VERIFIED_OTA_CACHE.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn is_ota_jar_cached(transport: &str) -> bool {
-    let key = transport.trim();
-    if key.is_empty() {
-        return false;
-    }
-    ota_cache()
-        .lock()
-        .map(|guard| guard.contains(&(key.to_string(), PROBE.len())))
-        .unwrap_or(false)
-}
-
-fn mark_ota_jar_cached(transport: &str) {
-    let key = transport.trim();
-    if key.is_empty() {
-        return;
-    }
-    if let Ok(mut guard) = ota_cache().lock() {
-        guard.insert((key.to_string(), PROBE.len()));
-    }
-}
-
-fn invalidate_ota_cache(transport: &str) {
-    let key = transport.trim();
-    if let Ok(mut guard) = ota_cache().lock() {
-        guard.retain(|(t, _)| t != key);
-    }
-}
-
-fn ensure_ota_jar(adb: &Adb, transport: &str) -> Result<()> {
-    if is_ota_jar_cached(transport) {
-        return Ok(());
-    }
-    let expected_len = PROBE.len();
-    let check_cmd = format!(
-        "mkdir -p {dir} && chmod 700 {dir} && [ -f {jar} ] && [ \"$(stat -c %s {jar} 2>/dev/null)\" = \"{expected_len}\" ] && printf READY",
-        dir = shell_quote(REMOTE_DIR),
-        jar = shell_quote(REMOTE_OTA_JAR),
-    );
-    if let Ok(out) = adb.script(transport, &check_cmd) {
-        if out.trim() == "READY" {
-            mark_ota_jar_cached(transport);
-            return Ok(());
-        }
-    }
-    let mut file = tempfile::NamedTempFile::new()?;
-    file.write_all(PROBE)?;
-    file.as_file().sync_all()?;
-    adb.transfer(
-        transport,
-        "push",
-        file.path(),
-        Path::new(REMOTE_OTA_JAR),
-    )?;
-    adb.script(
-        transport,
-        &format!("chmod 600 {}", shell_quote(REMOTE_OTA_JAR)),
-    )?;
-    mark_ota_jar_cached(transport);
-    Ok(())
-}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum OtaStatus {
@@ -217,124 +147,21 @@ pub struct OtaReport {
 pub fn check(adb: &Adb, device: &Device) -> Result<OtaReport> {
     check_with_progress(adb, device, |_| {})
 }
-pub fn check_with_progress(
-    adb: &Adb,
-    device: &Device,
-    mut progress: impl FnMut(&str),
-) -> Result<OtaReport> {
-    let payload = run_probe(adb, device, &mut progress, false)?;
-    parse_report(&payload, &device.serial)
+pub fn check_with_progress(adb: &Adb, device: &Device, mut progress: impl FnMut(&str)) -> Result<OtaReport> {
+    progress("正在读取手机系统版本…");
+    let transport = device.resolve_active_transport(adb)?;
+    Ok(OtaReport {
+        serial: device.serial.clone(), current_version: adb.shell(&transport,&["getprop","ro.build.version.incremental"])?.trim().into(),
+        model: adb.shell(&transport,&["getprop","ro.product.model"])?.trim().into(), environment: String::new(),
+        checked_at: chrono::Local::now().to_rfc3339(), identity_complete: false, identity_fields: BTreeMap::new(),
+        eligibility_verified: false, root_parameter: None, device_state: None, install_status: InstallStatus::default(),
+        channels: Vec::new(), limitation: "请在手机的系统更新页面查看可用版本。".into(),
+    })
 }
-/// User-triggered fallback: opens the official phone updater, then reads only fresh
-/// logs from that package's PID. It never presses controls, changes a channel or installs.
-pub fn check_official(
-    adb: &Adb,
-    device: &Device,
-    mut progress: impl FnMut(&str),
-) -> Result<OtaReport> {
-    let (payload, mut transport) = run_probe_with_transport(adb, device, &mut progress, true)?;
-    let mut context: Value = serde_json::from_str(&payload)?;
-    ensure!(context["error"].is_null(), "无法读取手机更新组件");
-    let stamp = adb.shell(&transport, &["date", "+%m-%d %H:%M:%S.%3N"])?;
-    let stamp = stamp.trim();
-    ensure!(
-        stamp.len() == 18
-            && stamp
-                .chars()
-                .all(|c| c.is_ascii_digit() || "- :.".contains(c)),
-        "手机时间格式不受支持"
-    );
-    progress("正在打开手机官方更新界面，由系统更新器检查…");
-    let launched = adb.shell(
-        &transport,
-        &[
-            "am",
-            "start",
-            "-W",
-            "-f",
-            "0x14000000",
-            "-a",
-            "stepos.settings.SYSTEM_UPDATE_SETTINGS",
-            "-n",
-            "com.stepos.update/.SystemUpgradeListActivity",
-        ],
-    )?;
-    ensure!(launched.contains("Status: ok"), "手机官方更新界面未能启动");
-    let deadline = std::time::Instant::now() + Duration::from_secs(35);
-    let stamp_q = shell_quote(stamp);
-    let poll_cmd = format!(
-        "set -- $(pidof com.stepos.update 2>/dev/null); pid=$1; \
-         if [ -z \"$pid\" ]; then printf 'STEPX_OTA_NO_PID\\n'; exit 0; fi; \
-         case \"$pid\" in *[!0-9]*) printf 'STEPX_OTA_BAD_PID\\n'; exit 0 ;; esac; \
-         logcat -d -v brief -T {stamp_q} --pid=\"$pid\" StepOSUpdate:V *:S"
-    );
-    loop {
-        let logs = match adb.run_timeout(
-            &["-s", &transport, "shell", &poll_cmd],
-            Duration::from_secs(8),
-        ) {
-            Ok(logs) => logs,
-            Err(_) => {
-                transport = device
-                    .resolve_active_transport(adb)
-                    .map_err(|_| anyhow::anyhow!("无法读取官方更新器本次检查结果"))?;
-                adb.run_timeout(
-                    &["-s", &transport, "shell", &poll_cmd],
-                    Duration::from_secs(8),
-                )
-                .map_err(|_| anyhow::anyhow!("无法读取官方更新器本次检查结果"))?
-            }
-        };
-        if logs.lines().any(|line| line.trim() == "STEPX_OTA_NO_PID") {
-            anyhow::bail!("官方更新进程没有启动");
-        }
-        if logs.lines().any(|line| line.trim() == "STEPX_OTA_BAD_PID") {
-            anyhow::bail!("官方更新进程标识无效");
-        }
-        if let Some(channel) = official_log_result(&logs)? {
-            let mut channels = vec![channel.clone()];
-            for name in ["stable", "beta", "daily"] {
-                channels
-                    .push(serde_json::json!({"channel":name,"error":"not_checked","releases":[]}));
-            }
-            context["channels"] = Value::Array(channels);
-            let mut report = parse_report(&context.to_string(), &device.serial)?;
-            for channel in report.channels.iter_mut().skip(1) {
-                channel.message =
-                    "此渠道尚未通过官方更新器检查；可在手机更新器查看可申请的版本".into();
-            }
-            let current = &mut report.channels[0];
-            if let Some(state) = channel["official_summary"].as_str() {
-                current.status = if state == "no_new" {
-                    OtaStatus::NoNewerReturned
-                } else {
-                    OtaStatus::Metadata
-                };
-                current.message=match state {
-                    "no_new"=>"手机官方更新器已完成本次检查，当前渠道未返回升级候选；不代表不存在未发布版本",
-                    "candidate"=>"手机官方更新器返回了候选，但未开放完整版本与下载元数据，请在手机官方界面查看",
-                    _=>"手机官方更新器返回了发布计划，但未开放详细信息，请在手机官方界面查看",
-                }.into();
-            } else if current.server_code == Some(200)
-                && current.releases.iter().any(|r| {
-                    r.slot == "new"
-                        && r.exists_update
-                        && r.need_update
-                        && r.relation == VersionRelation::Newer
-                })
-            {
-                report.eligibility_verified = true;
-                current.status = OtaStatus::Available;
-                current.message =
-                    "手机官方更新器为本机返回了更高版本；安装前仍由系统核验兼容性与安全条件".into();
-            }
-            report.limitation="结果仅来自本次打开手机官方更新器后、该进程的新鲜检查日志。未读取受保护设备标识，未改渠道报名或权限。安装仍由手机系统完成；本次未返回新版本不能证明不存在未发布构建。".into();
-            progress("已读取手机官方更新器的本次检查结果");
-            return Ok(report);
-        }
-        ensure!(std::time::Instant::now()<deadline,"官方更新器未在35秒内返回可读取的新鲜结果；请在手机确认网络、隐私许可或点检查更新后重试。没有使用历史缓存");
-        std::thread::sleep(Duration::from_millis(650));
-    }
+pub fn check_official(adb: &Adb, device: &Device, progress: impl FnMut(&str)) -> Result<OtaReport> {
+    let transport = device.resolve_active_transport(adb)?;
+    adb.shell(&transport,&["am","start","-a","android.settings.DEVICE_INFO_SETTINGS"])?;
+    check_with_progress(adb, device, progress)
 }
 fn json_object(value: &Value) -> Option<Value> {
     if value.is_object() {
@@ -420,93 +247,7 @@ fn official_log_result(logs: &str) -> Result<Option<Value>> {
 }
 
 /// Read only official permission and update state. Never opens the phone UI.
-pub fn install_status(adb: &Adb, device: &Device) -> Result<InstallStatus> {
-    let payload = run_probe(adb, device, &mut |_| {}, true)?;
-    let data: Value = serde_json::from_str(&payload)?;
-    ensure!(data["error"].is_null(), "手机更新状态读取失败");
-    Ok(parse_install_status(&data["install_status"]))
-}
-fn run_probe_once(adb: &Adb, transport: &str, context_only: bool) -> Result<String> {
-    let remote = format!("/data/local/tmp/stepx-ota-{:032x}", rand::random::<u128>());
-    let remote_q = shell_quote(&remote);
-    let jar_q = shell_quote(REMOTE_OTA_JAR);
-    let ctx_arg = if context_only { " --context" } else { "" };
-    let command = format!(
-        "apk=$(pm path com.stepos.update | sed -n 's/^package://p' | head -n 1); \
-         if [ -z \"$apk\" ]; then printf 'STEPX_OTA_NO_UPDATER\\n'; exit 0; fi; \
-         case \"$apk\" in /system/*|/product/*|/system_ext/*|/data/app/*) ;; *) printf 'STEPX_OTA_BAD_PATH\\n'; exit 0 ;; esac; \
-         env=$(settings get secure net_env 2>/dev/null | tr -d '\\r\\n'); \
-         case \"$env\" in dev|stg|test) ;; *) env=prod ;; esac; \
-         mkdir -m 700 {remote_q} || exit 1; \
-         CLASSPATH={jar_q} app_process / OtaProbe \"$apk\" {remote_q} \"$env\"{ctx_arg}; \
-         rm -rf {remote_q}"
-    );
-    let output = adb
-        .run_timeout(
-            &["-s", transport, "shell", &command],
-            Duration::from_secs(135),
-        )
-        .context("官方 OTA 检查超时或手机连接中断，请重试")?;
-    if output
-        .lines()
-        .any(|line| line.trim() == "STEPX_OTA_NO_UPDATER")
-    {
-        anyhow::bail!("手机未安装受支持的官方更新组件");
-    }
-    if output
-        .lines()
-        .any(|line| line.trim() == "STEPX_OTA_BAD_PATH")
-    {
-        anyhow::bail!("更新组件路径不受支持");
-    }
-    let payload = output
-        .lines()
-        .find_map(|line| line.strip_prefix("STEPX_OTA_RESULT:"))
-        .context("手机更新检测组件没有返回结果")?;
-    Ok(payload.to_owned())
-}
-
-fn run_probe(
-    adb: &Adb,
-    device: &Device,
-    progress: &mut impl FnMut(&str),
-    context_only: bool,
-) -> Result<String> {
-    run_probe_with_transport(adb, device, progress, context_only).map(|(payload, _)| payload)
-}
-
-fn run_probe_with_transport(
-    adb: &Adb,
-    device: &Device,
-    progress: &mut impl FnMut(&str),
-    context_only: bool,
-) -> Result<(String, String)> {
-    let mut transport = device.resolve_active_transport(adb)?;
-    progress("正在读取手机系统版本与官方更新组件…");
-    let was_cached = is_ota_jar_cached(&transport);
-    ensure_ota_jar(adb, &transport)?;
-    progress(if context_only {
-        "正在读取官方更新组件权限与状态…"
-    } else {
-        "正在查询官方当前渠道、稳定版、测试版和每日构建…"
-    });
-    let payload = match run_probe_once(adb, &transport, context_only) {
-        Ok(payload) => payload,
-        Err(err)
-            if was_cached
-                && err.to_string() != "手机未安装受支持的官方更新组件"
-                && err.to_string() != "更新组件路径不受支持" =>
-        {
-            invalidate_ota_cache(&transport);
-            transport = device.resolve_active_transport(adb)?;
-            ensure_ota_jar(adb, &transport)?;
-            run_probe_once(adb, &transport, context_only)?
-        }
-        Err(err) => return Err(err),
-    };
-    progress("正在核对返回版本与本机系统…");
-    Ok((payload, transport))
-}
+pub fn install_status(_adb: &Adb, _device: &Device) -> Result<InstallStatus> { Ok(InstallStatus::default()) }
 
 fn safe_text(text: &str, limit: usize) -> String {
     let mut plain = String::new();

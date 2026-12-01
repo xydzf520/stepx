@@ -229,51 +229,28 @@ pub struct SystemCompression {
     pub features: String,
 }
 
-/// Reuse the GMS project's existing, firmware-guarded root bridge for sysfs reads only.
+/// Check only the mount information visible to an ordinary authorized ADB shell.
 pub fn probe_system(adb: &Adb, device: &Device) -> Result<SystemCompression> {
     let transport = device.resolve_active_transport(adb)?;
-    let tools = crate::resources::root().join("handoff/google-play-stepx/tools");
-    if !tools.join("root_bridge.py").is_file() {
-        bail!("此安装未附带系统能力检测组件");
+    let mounts = adb.shell(&transport, &["cat", "/proc/mounts"])?;
+    let mut data = mounts.lines().map(str::split_whitespace)
+        .find(|fields| fields.clone().nth(1) == Some("/data"))
+        .context("当前系统未公开数据分区信息，请在手机存储设置中查看")?;
+    let filesystem = data.nth(2).context("系统返回的数据分区格式不完整")?.to_owned();
+    let options = data.next().unwrap_or("");
+    let volume_support = options.split(',').any(|opt| {
+        opt == "compress" || opt.starts_with("compress_algorithm=")
+            || opt.starts_with("compress_extension=")
+    });
+    if filesystem == "f2fs" && !volume_support {
+        bail!("当前固件未公开可验证的应用压缩状态，请在手机存储设置中查看");
     }
-    let probe = r#"import json,os
-parents=[]
-for pid in os.listdir('/proc'):
- if not pid.isdigit(): continue
- try:
-  status=open('/proc/'+pid+'/status').read()
-  if 'Name:\topenclaw_env\n' in status and 'PPid:\t1\n' in status: parents.append(pid)
- except OSError: pass
-if len(parents)!=1: raise RuntimeError('无法定位原厂主机环境')
-root='/proc/'+parents[0]+'/root'
-mount=next(x.split() for x in open('/proc/'+parents[0]+'/mounts') if x.split()[1]=='/data')
-device=mount[0].rsplit('/',1)[-1]
-if mount[2]!='f2fs': raise RuntimeError('数据分区不是 F2FS')
-features=open(root+'/sys/fs/f2fs/'+device+'/features').read().strip()
-kernel=open(root+'/sys/fs/f2fs/features/compression').read().strip()=='supported'
-print(json.dumps({'kernel_support':kernel,'volume_support':'compression' in features.split(', '),'filesystem':mount[2],'features':features}))
-"#;
-    let launcher = "import sys,subprocess,json; from common import guard; code=sys.stdin.read(); guard(native=True); p=subprocess.run([sys.executable,'root_bridge.py'],input=code,text=True,capture_output=True,timeout=40); d=json.JSONDecoder().raw_decode(p.stdout.lstrip())[0]; print(json.dumps(d))";
-    let mut command = crate::resources::python_command();
-    command
-        .current_dir(tools)
-        .arg("-c")
-        .arg(launcher)
-        .env("STEPX_SERIAL", &transport)
-        .env("STEPX_DEVICE_SERIAL", &device.serial)
-        .env("STEPX_ADB", &adb.path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let output = crate::adb::run_process(
-        command,
-        Some(probe.as_bytes().to_vec()),
-        Duration::from_secs(50),
-    )?;
-    if !output.status.success() {
-        bail!("系统能力检测未完成，请检查 StepClaw 服务及当前固件是否受支持");
-    }
-    serde_json::from_slice(&output.stdout).context("没有收到有效的系统能力检测结果")
+    Ok(SystemCompression {
+        kernel_support: volume_support,
+        volume_support,
+        filesystem,
+        features: String::new(),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

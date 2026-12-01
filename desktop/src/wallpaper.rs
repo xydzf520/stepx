@@ -20,8 +20,6 @@ use std::time::Duration;
 pub const INCOMING_PNG: &str = "/sdcard/Pictures/StepX/wallpaper-incoming.png";
 pub const INCOMING_JPG: &str = "/sdcard/Pictures/StepX/wallpaper-incoming.jpg";
 const PROVIDER: &str = "content://com.stepx.companion.app.wallpaper";
-const LIVE_COMPONENT: &str =
-    "com.stepx.companion.app/com.stepx.companion.app.StepXLiveWallpaper";
 const APPLY_WIDTH: u32 = 1080;
 const APPLY_HEIGHT: u32 = 2400;
 const PREVIEW_WIDTH: u32 = 270;
@@ -229,7 +227,10 @@ pub fn preview_stops(id: &str) -> ([u8; 3], [u8; 3]) {
 }
 
 pub fn render_scene(phase: ScenePhase, width: u32, height: u32) -> Result<Vec<u8>> {
-    ensure!((16..=1440).contains(&width) && (16..=3200).contains(&height), "壁纸尺寸超出范围");
+    ensure!(
+        (16..=1440).contains(&width) && (16..=3200).contains(&height),
+        "壁纸尺寸超出范围"
+    );
     let minute = phase.minute();
     let (top, bottom) = sky_stops(minute);
     let (orb_x, orb_y, sun) = orb_position(minute, width, height);
@@ -244,7 +245,11 @@ pub fn render_scene(phase: ScenePhase, width: u32, height: u32) -> Result<Vec<u8
         for x in 0..width {
             let dx = x as i64 - orb_x as i64;
             let dy = y_i - orb_y as i64;
-            let pixel = if dx * dx + dy * dy <= radius2 { orb } else { row };
+            let pixel = if dx * dx + dy * dy <= radius2 {
+                orb
+            } else {
+                row
+            };
             image.put_pixel(x, y, image::Rgb(pixel));
         }
     }
@@ -285,20 +290,8 @@ pub fn apply(adb: &Adb, device: &Device, id: &str, which: u8) -> Result<String> 
 }
 
 pub fn enable_live(adb: &Adb, device: &Device) -> Result<String> {
-    adb.shell(
-        &device.transport,
-        &[
-            "am",
-            "start",
-            "-a",
-            "android.service.wallpaper.CHANGE_LIVE_WALLPAPER",
-            "--ecn",
-            "android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT",
-            LIVE_COMPONENT,
-        ],
-    )
-    .context("无法打开动态壁纸确认。请先更新 StepX伴侣，再在手机上确认。")?;
-    Ok("已在手机打开动态壁纸确认。确认后桌面随本地时间变化；锁屏景深请在系统壁纸里设置。".into())
+    crate::wallpapers::open(adb, &device.transport, crate::wallpapers::Launch::TimeOfDay)?;
+    Ok("已在手机发起「动态时辰」预览。请在手机确认主屏幕壁纸".into())
 }
 
 pub fn open_system_settings(adb: &Adb, device: &Device) -> Result<String> {
@@ -335,8 +328,11 @@ fn push_and_set(
     };
     let mut file = tempfile::NamedTempFile::new().context("无法准备壁纸文件")?;
     std::io::Write::write_all(&mut file, bytes).context("无法写入壁纸文件")?;
-    adb.shell(&device.transport, &["mkdir", "-p", "/sdcard/Pictures/StepX"])
-        .context("无法在手机上准备壁纸目录")?;
+    adb.shell(
+        &device.transport,
+        &["mkdir", "-p", "/sdcard/Pictures/StepX"],
+    )
+    .context("无法在手机上准备壁纸目录")?;
     adb.transfer(&device.transport, "push", file.path(), Path::new(remote))
         .context("无法把壁纸传到手机")?;
     match provider_set(adb, device, which, remote) {
@@ -372,13 +368,21 @@ fn provider_set(adb: &Adb, device: &Device, which: u8, remote: &str) -> Result<(
         ],
     )?;
     let value = parse_provider(&output)?;
-    ensure!(value["ok"] == true, "{}", value["error"].as_str().unwrap_or("壁纸服务没有完成设置"));
+    ensure!(
+        value["ok"] == true,
+        "{}",
+        value["error"].as_str().unwrap_or("壁纸服务没有完成设置")
+    );
     Ok(())
 }
 
 fn open_crop(adb: &Adb, device: &Device, remote: &str) -> Result<()> {
     let uri = format!("file://{remote}");
-    let mime = if remote.ends_with(".jpg") { "image/jpeg" } else { "image/png" };
+    let mime = if remote.ends_with(".jpg") {
+        "image/jpeg"
+    } else {
+        "image/png"
+    };
     adb.shell(
         &device.transport,
         &[
@@ -413,7 +417,9 @@ fn parse_provider(output: &str) -> Result<Value> {
 
 fn download_remote(url: &str) -> Result<Vec<u8>> {
     ensure!(
-        catalog().iter().any(|entry| matches!(entry.kind, WallpaperKind::Remote(item) if item == url)),
+        catalog()
+            .iter()
+            .any(|entry| matches!(entry.kind, WallpaperKind::Remote(item) if item == url)),
         "壁纸地址不在目录中"
     );
     let mut command = std::process::Command::new("curl");
@@ -470,7 +476,11 @@ fn orb_position(minute: u16, width: u32, height: u32) -> (i32, i32, bool) {
 fn mix(from: [u8; 3], to: [u8; 3], blend: f32) -> [u8; 3] {
     let blend = blend.clamp(0.0, 1.0);
     let channel = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * blend).round() as u8;
-    [channel(from[0], to[0]), channel(from[1], to[1]), channel(from[2], to[2])]
+    [
+        channel(from[0], to[0]),
+        channel(from[1], to[1]),
+        channel(from[2], to[2]),
+    ]
 }
 
 fn cache_dir() -> PathBuf {
@@ -601,7 +611,10 @@ mod tests {
         let bytes = std::fs::read(&path).unwrap();
         let image = image::load_from_memory(&bytes).unwrap();
         assert_eq!(image_kind(&bytes), Some("png"));
-        assert_eq!((image.width(), image.height()), (PREVIEW_WIDTH, PREVIEW_HEIGHT));
+        assert_eq!(
+            (image.width(), image.height()),
+            (PREVIEW_WIDTH, PREVIEW_HEIGHT)
+        );
         let _ = std::fs::remove_file(path);
     }
 

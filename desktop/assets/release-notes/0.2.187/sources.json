@@ -1,0 +1,17 @@
+{
+  "captured_from": [
+    "0.2.186 发布时的桌面壁纸和手机预览实录",
+    "0.2.186 发布时的 Google Play 检测实录与构建 26 历史检测画面",
+    "0.2.187 原生客户端；隔离演示用户，载入构建 26 的公开工具声明，未发送 Amoo 指令"
+  ],
+  "images": {
+    "phone.png": "壁纸库的预览与筛选",
+    "tools.png": "Google Play 三项组件检测",
+    "agent.png": "手机 MCP 能力目录"
+  },
+  "video": {
+    "fps": 12,
+    "frames": 653,
+    "seconds": 55
+  }
+}

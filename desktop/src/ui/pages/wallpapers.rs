@@ -1,13 +1,50 @@
-use super::super::wallpaper_state::{Original, Photo, WallpaperTab};
+use super::super::wallpaper_state::{LiveWallpaper, Original, Photo, Quick, WallpaperTab};
 use super::super::{
     icons::UiIcon, theme::*, widgets::*, Action, Companion, WallpaperAction, WorkspaceAction,
     F_WALLPAPER_PROMPT,
 };
+use facloud_ui::platform::Cursor;
 use facloud_ui::{assets::asset_cache::AssetSource, elements::*};
 use std::path::Path;
+use stepx_companion::wallpaper_feed::{CATEGORIES, PROVIDERS};
 use stepx_companion::wallpapers::CATALOG;
 
 impl Companion {
+    pub(super) fn wallpaper_phone_button(
+        &self,
+        id: &str,
+        label: &str,
+        action: WallpaperAction,
+        kind: Btn,
+    ) -> El {
+        if self.wallpaper_job.upgrade().is_some() {
+            self.disabled_button("等待手机打开")
+        } else if self.selected.is_none() {
+            self.button_icon(
+                id,
+                "连接手机",
+                UiIcon::Smartphone,
+                Action::Page(super::Page::Connect),
+                kind,
+            )
+        } else if self.companion_status.checked && !self.companion_status.installed {
+            self.button(
+                id,
+                "安装 StepX伴侣",
+                Action::OpenTool(Some(super::super::ToolPage::Companion)),
+                kind,
+            )
+        } else {
+            self.button_icon(
+                id,
+                label,
+                UiIcon::Smartphone,
+                Action::Wallpaper(action),
+                kind,
+            )
+        }
+    }
+
     pub(in super::super) fn wallpaper_preview_button(
         &self,
         id: impl Into<String>,
@@ -36,6 +73,11 @@ impl Companion {
                 Action::Wallpaper(WallpaperAction::Tab(WallpaperTab::Featured)),
             ),
             (
+                "动态壁纸",
+                tab == WallpaperTab::Dynamic,
+                Action::Wallpaper(WallpaperAction::Tab(WallpaperTab::Dynamic)),
+            ),
+            (
                 "我的壁纸",
                 tab == WallpaperTab::Personal,
                 Action::Wallpaper(WallpaperAction::Tab(WallpaperTab::Personal)),
@@ -44,25 +86,117 @@ impl Companion {
         let body = match tab {
             WallpaperTab::Featured => self.wallpaper_catalog_page(),
             WallpaperTab::Online => self.wallpaper_online_page(),
+            WallpaperTab::Dynamic => self.wallpaper_live_page(),
             WallpaperTab::Personal => self.personal_wallpapers(),
         };
-        self.vstack(S4, vec![tabs, body])
+        self.vstack(
+            S4,
+            vec![
+                self.between(
+                    self.section_heading(UiIcon::Image, "壁纸库"),
+                    self.wallpaper_phone_button(
+                        "wallpaper-open-phone",
+                        "手机壁纸库",
+                        WallpaperAction::Home,
+                        Btn::Secondary,
+                    ),
+                ),
+                tabs,
+                body,
+            ],
+        )
+    }
+
+    fn wallpaper_live_page(&self) -> El {
+        let p = self.p();
+        let selected = self.wallpapers.live;
+        let mut choices = Vec::new();
+        for (effect, name, summary, icon, asset) in [
+            (
+                LiveWallpaper::Aurora,
+                "极光山峦",
+                "流动的极光随桌面滑动产生视差",
+                UiIcon::Wave,
+                "aurora-preview.svg",
+            ),
+            (
+                LiveWallpaper::TimeOfDay,
+                "动态时辰",
+                "天空随手机时间在晨曦、白昼和夜色之间变化",
+                UiIcon::Sun,
+                "time-preview.svg",
+            ),
+        ] {
+            let chosen = selected == effect;
+            let id = format!("wallpaper-live-{effect:?}");
+            let preview = Image::new(AssetSource::Bundled { path: asset }, CacheOption::BySize)
+                .cover()
+                .with_corner_radius(CornerRadius::with_all(Radius::Pixels(R_CONTROL)))
+                .finish();
+            let option = self.vstack(
+                S2,
+                vec![
+                    Clipped::new(ConstrainedBox::new(preview).with_height(124.).finish()).finish(),
+                    self.between(
+                        self.section_heading(icon, name),
+                        if chosen {
+                            self.hstack(
+                                S1,
+                                vec![
+                                    self.ui_icon(UiIcon::Check, 14., p.text),
+                                    self.line("已选", CAPTION, p.text),
+                                ],
+                            )
+                        } else {
+                            self.line("选择", CAPTION, p.text2)
+                        },
+                    ),
+                    self.text(summary, BODY, p.text2),
+                ],
+            );
+            choices.push((
+                1.,
+                self.hover_panel_interactive(
+                    id,
+                    option,
+                    Some(Action::Wallpaper(WallpaperAction::SelectLive(effect))),
+                    None,
+                    None,
+                ),
+            ));
+        }
+        let preview = self.wallpaper_phone_button(
+            "wallpaper-preview-live",
+            "在手机预览",
+            WallpaperAction::OpenLive,
+            Btn::Primary,
+        );
+        self.vstack(
+            S4,
+            vec![
+                self.responsive_columns(520., S3, S3, CrossAxisAlignment::Stretch, choices),
+                self.panel(vec![
+                    self.text(
+                        "在手机的系统预览中查看效果和可用位置，确认后才会应用。",
+                        BODY,
+                        p.text2,
+                    ),
+                    self.bounded_wrap(vec![
+                        preview,
+                        self.button(
+                            "wallpaper-open-time-stills",
+                            "时辰静态壁纸",
+                            Action::OpenTool(Some(super::super::ToolPage::Wallpaper)),
+                            Btn::Secondary,
+                        ),
+                    ]),
+                ]),
+            ],
+        )
     }
 
     fn wallpaper_catalog_page(&self) -> El {
-        let cards = CATALOG
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| {
-                self.wallpaper_card(
-                    entry.id,
-                    entry.title,
-                    entry.author,
-                    Some(AssetSource::Bundled { path: entry.id }),
-                    index,
-                )
-            })
-            .collect();
+        let cards = self.wallpaper_tiles();
         self.vstack(
             S3,
             vec![
@@ -84,74 +218,130 @@ impl Companion {
         let p = self.p();
         let state = &self.wallpapers;
         let mut sections = vec![self.between(
-            self.section_heading(UiIcon::Image, "CalyxOS 壁纸图库"),
-            if state.loading_page.is_some() {
-                self.line("正在载入…", CAPTION, p.text2)
+            self.section_heading(
+                UiIcon::Image,
+                &format!("在线图库 · {} 张", state.visible.len()),
+            ),
+            if state.refreshing {
+                self.line("正在更新目录…", CAPTION, p.text2)
             } else {
-                self.button_icon(
+                self.button(
                     "wallpaper-feed-refresh",
                     "刷新图库",
-                    UiIcon::Refresh,
                     Action::Wallpaper(WallpaperAction::Refresh),
                     Btn::Secondary,
                 )
             },
         )];
-        if let Some(message) = &state.error {
-            sections.push(self.text(format!("图库载入失败 · {message}"), CAPTION, p.text2));
+        for (label, options, selected, category) in [
+            ("来源", PROVIDERS, state.provider, false),
+            ("题材", CATEGORIES, state.category, true),
+        ] {
+            let mut buttons = vec![self.line(label, CAPTION, p.text2)];
+            for value in std::iter::once(None).chain(options.iter().copied().map(Some)) {
+                if value == Some("其他") && !state.has_uncategorized() {
+                    continue;
+                }
+                buttons.push(self.button(
+                    format!("wall-filter-{label}-{value:?}"),
+                    value.unwrap_or("全部"),
+                    Action::Wallpaper(if category {
+                        WallpaperAction::Category(value)
+                    } else {
+                        WallpaperAction::Provider(value)
+                    }),
+                    if value == selected {
+                        Btn::Primary
+                    } else {
+                        Btn::Ghost
+                    },
+                ));
+            }
+            sections.push(self.bounded_wrap(buttons));
         }
-        if let Some(feed) = &state.feed {
-            if feed.cached {
-                sections.push(self.text("正在浏览上次缓存的图库。", CAPTION, p.text2));
-            }
-            if feed.photos.is_empty() {
-                sections.push(self.text("这一页暂无壁纸。", BODY, p.text2));
-            } else {
-                let cards =
-                    feed.photos
-                        .iter()
-                        .enumerate()
-                        .map(|(i, photo)| {
-                            let src = state.thumbnails.get(&photo.id).map(|path| {
-                                AssetSource::LocalFile {
-                                    path: path.to_string_lossy().into_owned(),
-                                }
-                            });
-                            self.wallpaper_card(&photo.id, &photo.title, &photo.artist, src, i)
-                        })
-                        .collect();
-                sections.push(self.wallpaper_grid(cards));
-            }
-            let mut pages = vec![];
-            if state.page > 1 {
-                pages.push(self.button_icon(
-                    "wallpaper-feed-prev",
-                    "上一页",
-                    UiIcon::ArrowLeft,
-                    Action::Wallpaper(WallpaperAction::FeedPage(state.page - 1)),
-                    Btn::Secondary,
-                ));
-            }
-            pages.push(self.line(format!("第 {} 页", state.page), CAPTION, p.text2));
-            if feed.has_more {
-                pages.push(self.button_icon(
-                    "wallpaper-feed-next",
-                    "下一页",
-                    UiIcon::ArrowRight,
-                    Action::Wallpaper(WallpaperAction::FeedPage(state.page + 1)),
-                    Btn::Secondary,
-                ));
-            }
-            sections.push(self.bounded_wrap(pages));
+        if let Some(message) = &state.error {
+            sections.push(self.text(message, CAPTION, p.warning));
+        }
+        if state.visible.is_empty() {
+            sections.push(self.text(
+                "这个来源暂无该题材的作品。可切换题材或选择全部来源。",
+                BODY,
+                p.text2,
+            ));
         } else {
-            sections.push(self.bounded_wrap(vec![self.button(
-                "wallpaper-feed-offline",
-                "浏览离线精选",
-                Action::Wallpaper(WallpaperAction::Tab(WallpaperTab::Featured)),
-                Btn::Secondary,
-            )]));
+            sections.push(self.wallpaper_pager("top"));
+            sections.push(self.wallpaper_grid(self.wallpaper_tiles()));
+            if state.pages() > 1 {
+                sections.push(self.wallpaper_pager("bottom"));
+            }
         }
         self.vstack(S3, sections)
+    }
+
+    fn wallpaper_pager(&self, id: &str) -> El {
+        let state = &self.wallpapers;
+        let current = state.page.max(1);
+        let total = state.pages();
+        let mut items = Vec::new();
+        for (label, page, enabled) in [
+            ("上一页", current.saturating_sub(1), current > 1),
+            ("下一页", current + 1, current < total),
+        ] {
+            if label == "下一页" {
+                items.push(self.line(format!("{current} / {total} 页"), CAPTION, self.p().text2));
+            }
+            items.push(if enabled {
+                self.button_control(
+                    format!("wall-{id}-{page}"),
+                    label.into(),
+                    None,
+                    Action::Wallpaper(WallpaperAction::FeedPage(page)),
+                    Btn::Secondary,
+                )
+            } else {
+                self.disabled_button(label)
+            });
+        }
+        self.bounded_wrap(items)
+    }
+
+    fn wallpaper_tiles(&self) -> Vec<El> {
+        self.wallpapers
+            .page_items()
+            .map(|item| match item {
+                Photo::Featured(i) => {
+                    let p = &CATALOG[*i];
+                    self.wallpaper_card(
+                        item,
+                        p.title,
+                        &format!("elementary · {}", p.author),
+                        Some(AssetSource::Bundled { path: p.id }),
+                        None,
+                    )
+                }
+                Photo::Online(photo) => {
+                    let src = self.wallpapers.thumbnails.get(&photo.id).map(|path| {
+                        AssetSource::LocalFile {
+                            path: path.to_string_lossy().into_owned(),
+                        }
+                    });
+                    let status = if src.is_some() {
+                        None
+                    } else if self.wallpapers.thumbnail_errors.contains_key(&photo.id) {
+                        Some("预览载入失败 · 右键可重试")
+                    } else {
+                        Some("正在载入预览…")
+                    };
+                    self.wallpaper_card(
+                        item,
+                        &photo.title,
+                        &format!("{} · {}", photo.provider(), photo.credit()),
+                        src,
+                        status,
+                    )
+                }
+            })
+            .collect()
     }
 
     pub(in super::super) fn wallpaper_lightbox(&self) -> Option<El> {
@@ -175,7 +365,7 @@ impl Companion {
             }
             Photo::Online(photo) => (
                 photo.title.as_str(),
-                photo.artist.as_str(),
+                photo.credit(),
                 photo.license.as_str(),
                 photo.source_url.as_str(),
                 self.wallpapers
@@ -188,7 +378,17 @@ impl Companion {
         };
         let original = self.wallpapers.active_original();
         let mut info = vec![author.to_owned()];
-        let mut controls = Vec::new();
+        let mut controls = vec![self.button_icon(
+            "wall-fav",
+            if self.wallpapers.favorites.contains(&key) {
+                "已收藏"
+            } else {
+                "收藏"
+            },
+            UiIcon::Star,
+            Action::Wallpaper(WallpaperAction::Favorite(key.clone())),
+            Btn::Secondary,
+        )];
         let local = match original {
             Some(Original::Ready(path)) => Some(path),
             _ => None,
@@ -326,7 +526,7 @@ impl Companion {
             }
             Some(Original::Ready(_)) => {
                 if self.selected.is_some() {
-                    "首次使用，请在手机确认安装「StepX 壁纸」，再选择桌面或锁屏。".into()
+                    "在手机的 StepX伴侣中调整取景，再选择主屏幕或锁屏。".into()
                 } else {
                     "连接手机后可将这张图片设为壁纸。".into()
                 }
@@ -353,17 +553,19 @@ impl Companion {
         } else {
             self.disabled_button("另存到电脑")
         });
-        controls.push(if local.is_some() && self.selected.is_some() {
-            self.button_icon(
+        if local.is_some() && self.selected.is_some() {
+            controls.push(self.wallpaper_phone_button(
                 "wallpaper-apply",
-                "设为手机壁纸",
-                UiIcon::Smartphone,
-                Action::Wallpaper(WallpaperAction::Apply),
+                "发到手机预览",
+                WallpaperAction::Apply,
                 Btn::Primary,
-            )
+            ));
+        }
+        let status = if self.wallpaper_job.upgrade().is_some() {
+            "正在发送原图…".into()
         } else {
-            self.disabled_button("设为手机壁纸")
-        });
+            status
+        };
         let status = self
             .wallpapers
             .save_notice
@@ -387,7 +589,7 @@ impl Companion {
                 )
                 .finish(),
             )
-            .with_child(self.between(self.wrap(credits), self.wrap(controls)))
+            .with_child(self.bounded_wrap(credits.into_iter().chain(controls).collect()))
             .with_child(self.text(status, CAPTION, p.text2))
             .finish();
         Some(
@@ -419,13 +621,34 @@ impl Companion {
 
     fn wallpaper_card(
         &self,
-        id: &str,
+        photo: &Photo,
         title: &str,
         author: &str,
         thumb: Option<AssetSource>,
-        index: usize,
+        thumbnail_state: Option<&str>,
     ) -> El {
         let p = self.p();
+        let id = photo.key();
+        let target = super::super::context_menu::Target::Wallpaper(photo.clone());
+        let menu = target.clone();
+        let more = Hoverable::new(
+            self.mouse_state(format!("wallpaper-more-{id}")),
+            move |mouse| {
+                Container::new(self.content_icon(UiIcon::MoreHorizontal, 18., p.text2))
+                    .with_uniform_padding(5.)
+                    .with_background_color(if mouse.is_mouse_over_element() {
+                        p.hover
+                    } else {
+                        p.bg
+                    })
+                    .finish()
+            },
+        )
+        .with_cursor(Cursor::PointingHand)
+        .on_click(move |ctx, _, at| {
+            ctx.dispatch_typed_action(Action::ContextOpen(menu.clone(), at))
+        })
+        .finish();
         let image = thumb
             .map(|src| {
                 Image::new(src, CacheOption::BySize)
@@ -434,23 +657,27 @@ impl Companion {
                     .finish()
             })
             .unwrap_or_else(|| Align::new(self.content_icon(UiIcon::Image, 30., p.text3)).finish());
-        let card = self.vstack(
-            S1,
-            vec![
-                ConstrainedBox::new(image).with_height(128.).finish(),
-                self.between(
-                    self.heading(title),
-                    self.content_icon(UiIcon::Maximize, 15., p.text3),
-                ),
-                self.line(author, CAPTION, p.text2),
-            ],
-        );
+        let mut rows = vec![
+            Clipped::new(ConstrainedBox::new(image).with_height(128.).finish()).finish(),
+            self.between(
+                Expanded::new(1., self.line(title, HEADING, p.text)).finish(),
+                more,
+            ),
+            self.line(author, CAPTION, p.text2),
+        ];
+        if let Some(state) = thumbnail_state {
+            rows.push(self.line(state, CAPTION, p.text3));
+        }
+        let card = self.vstack(S1, rows);
         self.hover_panel_interactive(
             format!("wallpaper-card-{id}"),
             card,
-            Some(Action::Wallpaper(WallpaperAction::Preview(index))),
+            Some(Action::Wallpaper(WallpaperAction::Open(
+                photo.clone(),
+                Quick::Preview,
+            ))),
             None,
-            None,
+            Some(target),
         )
     }
 
@@ -464,11 +691,10 @@ impl Companion {
                 Action::Wallpaper(WallpaperAction::ChoosePhoto),
                 Btn::Secondary,
             ),
-            self.button_icon(
+            self.wallpaper_phone_button(
                 "wallpaper-gallery",
                 "打开手机相册",
-                UiIcon::Image,
-                Action::Wallpaper(WallpaperAction::Gallery),
+                WallpaperAction::Gallery,
                 Btn::Secondary,
             ),
         ]);
@@ -509,21 +735,14 @@ impl Companion {
             preview.push(Expanded::new(1., self.vstack(S2, details)).finish());
             photos.push(self.hstack(S3, preview));
         }
-        let live = self.panel(vec![
-            self.section_heading(UiIcon::Play, "动态壁纸"),
-            self.text(
-                "极光山峦随时间变化，切到其他应用时暂停绘制。",
-                CAPTION,
-                p.text2,
-            ),
-            self.bounded_wrap(vec![self.button(
-                "wallpaper-live",
-                "预览极光山峦",
-                Action::Wallpaper(WallpaperAction::Live),
+        let generate = if self.selected.is_none() {
+            self.button(
+                "wallpaper-ai-connect",
+                "连接手机后生成",
+                Action::Page(super::Page::Connect),
                 Btn::Secondary,
-            )]),
-        ]);
-        let generate = if self.fields[F_WALLPAPER_PROMPT].text.trim().is_empty() {
+            )
+        } else if self.fields[F_WALLPAPER_PROMPT].text.trim().is_empty() {
             self.disabled_button("生成壁纸")
         } else {
             self.button_icon(
@@ -534,43 +753,30 @@ impl Companion {
                 Btn::Primary,
             )
         };
-        let mut sections = vec![
-            self.text(
-                "首次使用，请在手机确认安装「StepX 壁纸」。",
-                CAPTION,
+        let mut parts = vec![self.section_heading(
+            UiIcon::Star,
+            &format!("我的收藏 · {} 张", self.wallpapers.visible.len()),
+        )];
+        if self.wallpapers.visible.is_empty() {
+            parts.push(self.text(
+                "在作品的「更多」或大图预览中点收藏，即可在这里找到。",
+                BODY,
                 p.text2,
-            ),
-            self.responsive_columns(
-                590.,
-                S3,
-                S3,
-                CrossAxisAlignment::Start,
-                vec![(1., self.panel(photos)), (1., live)],
-            ),
+            ));
+        } else {
+            parts.push(self.wallpaper_grid(self.wallpaper_tiles()));
+            if self.wallpapers.pages() > 1 {
+                parts.push(self.wallpaper_pager("favorites"));
+            }
+        }
+        parts.extend(vec![
+            self.panel(photos),
             self.panel(vec![
                 self.section_heading(UiIcon::Sparkles, "用 Amoo 生成"),
                 self.input(F_WALLPAPER_PROMPT, "描述画面、色彩和风格", None),
                 self.bounded_wrap(vec![generate]),
             ]),
-        ];
-        if self.selected.is_none() {
-            sections.insert(
-                0,
-                self.between(
-                    self.text(
-                        "连接手机后可预览裁剪效果、应用壁纸或使用 Amoo 生图。",
-                        CAPTION,
-                        p.text2,
-                    ),
-                    self.button(
-                        "wallpaper-connect",
-                        "连接手机",
-                        Action::Page(super::Page::Connect),
-                        Btn::Secondary,
-                    ),
-                ),
-            );
-        }
-        self.vstack(S4, sections)
+        ]);
+        self.vstack(S4, parts)
     }
 }

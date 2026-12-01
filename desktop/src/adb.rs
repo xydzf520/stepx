@@ -1077,10 +1077,15 @@ pub fn bundled_tool(name: &str) -> Option<PathBuf> {
             path.is_file().then_some(path)
         })
         .or_else(|| {
-            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            #[cfg(not(debug_assertions))]
+            return None;
+            #[cfg(debug_assertions)]
+            {
+                let path = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../.tools/bin")
-                .join(&binary);
-            path.is_file().then_some(path)
+                    .join(&binary);
+                path.is_file().then_some(path)
+            }
         })
 }
 

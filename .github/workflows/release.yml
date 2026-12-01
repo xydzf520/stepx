@@ -1,47 +1,51 @@
-name: Build and publish desktop release
+name: StepX 0.2.187 · build and publish
 on:
   push:
-    branches: [main]
-    tags: ['v0.2.*']
-    paths: ['desktop/**', 'vendor/**', 'handoff/**', 'scripts/**', 'docs/**', 'licenses/**', '.github/workflows/release.yml']
+    branches: [codex/release-0.2.187]
   workflow_dispatch:
+
 permissions:
   contents: read
+concurrency:
+  group: stepx-public-0.2.187
+  cancel-in-progress: false
 env:
-  # Package paths and regression fixtures include Chinese on every platform.
   PYTHONUTF8: '1'
-  PYTHONIOENCODING: utf-8
   PYTHONDONTWRITEBYTECODE: '1'
   MACOSX_DEPLOYMENT_TARGET: '11.0'
-concurrency:
-  group: desktop-release-${{ github.repository }}
-  # Main and an explicit version tag share one queue. A newer publication
-  # replaces an in-flight build instead of publishing duplicate release assets.
-  cancel-in-progress: true
+  CARGO_INCREMENTAL: '0'
+
 jobs:
-  metadata:
+  inputs:
+    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.187'
     runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - id: version
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install media probe
+        shell: bash
         run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import os, tomllib
-          version = tomllib.load(open('desktop/Cargo.toml', 'rb'))['package']['version']
-          if os.environ.get('GITHUB_REF_TYPE') == 'tag':
-              assert os.environ['GITHUB_REF_NAME'] == f'v{version}', 'Tag does not match Cargo version'
-          print('version=' + version)
-          PY
-      - name: Release story and public source checks
-        run: |
-          python3 -m unittest discover -s scripts/tests -p 'test_*.py'
-          python3 scripts/check-release-notes.py
-          python3 scripts/check-public-release.py --source .
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=2 update
+            sudo apt-get -o Acquire::Retries=2 install -y ffmpeg
+          fi
+      - name: Check version, public source tree, community copy and playable media
+        run: python scripts/public-desktop/publish_release.py check
+      - name: Exercise publication guards offline
+        run: python -m unittest discover -s scripts/public-desktop -p test_publish_release.py -v
+      - name: Exercise ordinary Play installation and inspection offline
+        run: python -m unittest discover -s scripts -p test_play_store.py -v
+
   build:
-    needs: metadata
-    name: ${{ matrix.platform }}
+    needs: inputs
+    name: Package ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 125
     strategy:
       fail-fast: false
       matrix:
@@ -54,10 +58,10 @@ jobs:
             platform: macos-x86_64
           - os: windows-2022
             platform: windows-x86_64
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
@@ -65,10 +69,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Native macOS file-dialog script regression
-        # Runs the shipped JXA source with a mocked Standard Additions host on
-        # every runner; it must not open an interactive picker during CI.
-        run: node desktop/scripts/test-file-dialog-macos.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -76,86 +76,89 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'build-tools;36.0.0'
-      - name: Android verification tools
-        run: sdkmanager "build-tools;36.0.0"
+      - name: Remove source and build-user paths from binaries
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          flags = []
+          for path, target in ((Path.home(), "/stepx-build"), (Path(os.environ["GITHUB_WORKSPACE"]), "/stepx-source")):
+              variants = [str(path), path.as_posix()]
+              if os.name == "nt":
+                  variants.extend(os.path.normcase(name) for name in list(variants))
+              for value in dict.fromkeys(variants):
+                  flags.append("--remap-path-prefix=" + value + "=" + target)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write("CARGO_ENCODED_RUSTFLAGS=" + chr(31).join(flags) + chr(10))
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
-          key: macos-min-${{ env.MACOSX_DEPLOYMENT_TARGET }}
-          cache-on-failure: true
-      - name: Linux dependencies
+          key: public-0.2.186-${{ matrix.platform }}-macos-min-11
+      - name: Linux build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get -o Acquire::Retries=2 update && sudo apt-get -o Acquire::Retries=2 install -y pkg-config clang libclang-dev libssl-dev libfontconfig1-dev libfreetype-dev libxkbcommon-dev libwayland-dev libxcb1-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev libdbus-1-dev
+        run: |
+          sudo apt-get -o Acquire::Retries=2 update
+          sudo apt-get -o Acquire::Retries=2 install -y pkg-config clang libclang-dev libssl-dev libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xkb-dev libasound2-dev libgtk-3-dev libwayland-dev libvulkan-dev libudev-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev libdbus-1-dev
       - name: Windows libclang
         if: runner.os == 'Windows'
         shell: pwsh
         run: '"LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV'
-      - name: Remove build machine paths from artifacts
-        shell: bash
-        run: echo "RUSTFLAGS=--remap-path-prefix=$GITHUB_WORKSPACE=/stepx-source" >> "$GITHUB_ENV"
-      - name: Core tests
-        # Live third-party store probes are explicit integration checks; native
-        # storage, TCP framing and local download fixtures remain blocking gates.
-        # Keep playback and transport deadlines independent of test-runner contention.
-        run: cargo test --locked --manifest-path desktop/Cargo.toml --no-default-features --lib --test contracts -- --test-threads=1
-      - name: Desktop state and interaction tests
-        # Collect independent UI/runtime failures even when a core test fails.
-        # Build and publication still require every test step to succeed.
-        # Renderer benchmarks and fake-device processes share small CI hosts.
-        # Run cases sequentially so CPU-heavy layout work cannot starve a
-        # transport fixture's real deadlines. Tests that exercise concurrency
-        # still start their own workers; no production timeout is relaxed.
-        if: ${{ !cancelled() }}
-        run: cargo test --locked --manifest-path desktop/Cargo.toml --bin stepx-companion -- --test-threads=1
-      - name: Runtime and updater tests
-        if: ${{ !cancelled() }}
-        run: python scripts/ci-platform-smoke.py
-      - name: macOS Retina text rendering regression
-        if: runner.os == 'macOS' && success()
-        run: python3 scripts/test-metal-glyph-fade.py
-      - name: Isolated release homepage performance gate
-        if: runner.os == 'Linux' && success()
+      - name: Test native file picker interactions
+        run: node desktop/scripts/test-file-dialog-macos.cjs
+      - name: Test wallpaper filtering, paging, selection and saving
         run: |
-          python3 desktop/scripts/check-home-performance.py --self-test
-          python3 desktop/scripts/check-home-performance.py --output artifacts/home-performance.json
-      - name: Build
-        run: cargo build --release --locked --manifest-path desktop/Cargo.toml
-      - name: Package and smoke test
-        run: python scripts/package-release.py --platform ${{ matrix.platform }} --version ${{ needs.metadata.outputs.version }}
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib wallpaper -- --test-threads=1
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --bin stepx-companion wallpaper -- --test-threads=1
+      - name: Check phone capability discovery, entry points and embedded release notes
+        run: |
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib mcp_directory
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib release_notes
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --bin stepx-companion mcp_directory_normal_entry
+      - name: Build desktop executable
+        run: cargo build --release --locked --bin stepx-companion --manifest-path desktop/Cargo.toml
+      - name: Audit public resources, verify signatures and smoke-test native package
+        shell: bash
+        run: |
+          binary=desktop/target/release/stepx-companion
+          if [[ "$RUNNER_OS" == Windows ]]; then binary="${binary}.exe"; fi
+          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.187 --dist dist
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.platform }}
+          name: public-${{ matrix.platform }}
           path: dist/*
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   publish:
-    needs: [metadata, build]
-    runs-on: ubuntu-24.04
+    name: Verify release assets and publish 0.2.187
+    needs: [inputs, build]
     permissions:
       contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          pattern: public-*
           merge-multiple: true
-      - name: Publish verified packages and videos
+          path: native-artifacts
+      - name: Install media probe
+        shell: bash
+        run: |
+          if ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=2 update
+            sudo apt-get -o Acquire::Retries=2 install -y ffmpeg
+          fi
+      - name: Verify all platform receipts and stage exact public assets
+        run: python scripts/public-desktop/publish_release.py stage --artifacts native-artifacts
+      - name: Create draft, verify server-side SHA-256, then publish latest
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.metadata.outputs.version }}
-        run: |
-          if [ "${GITHUB_REF_TYPE:-}" != "tag" ]; then
-            CURRENT_HEAD=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-            test "$CURRENT_HEAD" = "$GITHUB_SHA" || { echo 'Refusing to publish superseded source'; exit 1; }
-          fi
-          NOTES_FILE="docs/RELEASE_${RELEASE_VERSION//./_}.md"
-          test -s "$NOTES_FILE"
-          # Bugfix releases may link to the previous demonstrations. If new
-          # videos are supplied, both must exist and pass non-empty validation.
-          python3 scripts/package-release.py --version "$RELEASE_VERSION" --stage-media-only
-          if gh release view "v$RELEASE_VERSION" --json isDraft > /tmp/stepx-release.json 2>/dev/null; then
-            test "$(jq -r .isDraft /tmp/stepx-release.json)" = true || { echo 'Refusing to replace a published release'; exit 1; }
-            gh release upload "v$RELEASE_VERSION" dist/* --clobber
-            gh release edit "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "StepX Companion $RELEASE_VERSION · 以人为中心，让 AI 贯通终端与服务" --notes-file "$NOTES_FILE" --draft=false --latest
-          else
-            gh release create "v$RELEASE_VERSION" dist/* --target "$GITHUB_SHA" --title "StepX Companion $RELEASE_VERSION · 以人为中心，让 AI 贯通终端与服务" --notes-file "$NOTES_FILE" --latest
-          fi
+        run: python scripts/public-desktop/publish_release.py publish

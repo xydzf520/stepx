@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/stepx_live_wallpaper"
-    android:thumbnail="@drawable/ic_companion"
-    android:supportsAmbientMode="true" />
+    android:thumbnail="@drawable/ic_companion" />

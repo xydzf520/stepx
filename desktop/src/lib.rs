@@ -14,10 +14,12 @@ pub mod device;
 pub mod diagnostics;
 pub mod file_dialog;
 pub mod discovery;
+#[path = "google_public.rs"]
 pub mod google;
 pub mod local_store;
 pub mod mirror;
 pub mod mirror_window;
+pub mod mcp_directory;
 pub mod native_mcp;
 pub mod openclaw;
 pub mod pairing;

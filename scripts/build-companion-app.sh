@@ -56,6 +56,7 @@ PY
 fi
 "$TASK_BT/aapt2" compile --dir "$TASK_SRC/res" -o "$TASK_OUT/resources.zip"
 "$TASK_BT/aapt2" link -o "$TASK_OUT/unsigned.apk" -I "$TASK_API" --manifest "$TASK_MANIFEST" --java "$TASK_OUT/generated" "$TASK_OUT/resources.zip"
+TASK_JAVA_SOURCES+=("$TASK_OUT/generated/com/stepx/companion/app/R.java")
 # Resolve standard-library APIs against Android too. The host JDK otherwise
 # accepts methods such as Files.readString that crash on the phone. The core
 # jar supplies the lambda compiler stubs omitted from the public Android jar.

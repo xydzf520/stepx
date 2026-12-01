@@ -21,8 +21,8 @@ pub(super) mod sms;
 mod studio;
 mod studio_lab;
 mod tools;
-mod work;
 mod wallpapers;
+mod work;
 mod work_rich_text;
 mod workspace;
 pub(super) use work_rich_text::markdown_images;
@@ -243,8 +243,18 @@ impl Companion {
                     Btn::Ghost,
                 ));
                 if is_image {
-                    if let Some(path) = self.work.image_previews.get(url).filter(|path| cached_is_file(path)) {
-                        actions.push(self.wallpaper_preview_button(format!("attachment-wallpaper-{url}"), path));
+                    if let Some(path) = self
+                        .work
+                        .image_previews
+                        .get(url)
+                        .filter(|path| cached_is_file(path))
+                    {
+                        actions.push(
+                            self.wallpaper_preview_button(
+                                format!("attachment-wallpaper-{url}"),
+                                path,
+                            ),
+                        );
                     }
                 }
             } else if !is_image && !url.starts_with("http://127.0.0.1:") {
@@ -504,9 +514,14 @@ impl Companion {
             Page::Notifications => self.notifications_page(),
             Page::Phone => {
                 if let Some(call) = self.live_call_panel() {
-                    self.vstack(S2, vec![call, Expanded::new(1., self.phone_page()).finish()])
-                } else { self.phone_page() }
-            },
+                    self.vstack(
+                        S2,
+                        vec![call, Expanded::new(1., self.phone_page()).finish()],
+                    )
+                } else {
+                    self.phone_page()
+                }
+            }
             Page::Files => self.files_page(),
             Page::AppStore => self.app_store_page(),
             Page::Wallpapers => self.wallpaper_page(),
@@ -519,11 +534,7 @@ impl Companion {
     /// Buttons on the right of the page header. At most one `Primary`.
     pub(super) fn page_actions(&self) -> Vec<El> {
         let mut actions = match self.page {
-            Page::Search | Page::About | Page::Settings => Vec::new(),
-            Page::Wallpapers => vec![self.button(
-                "wallpaper-open-phone", "在手机打开",
-                super::Action::Wallpaper(super::WallpaperAction::Home), Btn::Secondary,
-            )],
+            Page::Search | Page::About | Page::Settings | Page::Wallpapers => Vec::new(),
             Page::Home => self.home_actions(),
             Page::Overview => self.overview_actions(),
             Page::Expansion => self.expansion_actions(),

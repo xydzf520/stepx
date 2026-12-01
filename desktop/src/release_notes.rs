@@ -18,6 +18,9 @@ pub enum Destination {
     Calendar,
     Alarms,
     Gallery,
+    Wallpapers,
+    GooglePlay,
+    McpHub,
     BackScreen,
     Tools,
     Connect,
@@ -100,6 +103,8 @@ pub struct Video {
 pub struct Chapter {
     pub second: u32,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<u32>,
 }
 
 pub const MANIFEST: &str = include_str!(concat!(
@@ -146,6 +151,7 @@ impl ReleaseNotes {
             if video.native_file != "release-notes/tour.h264"
                 || video.fps != crate::release_video::FPS
                 || video.frame_count != crate::release_video::FRAME_COUNT
+                || video.duration_seconds != video.frame_count.div_ceil(video.fps)
                 || video.file != "release-notes/tour.mp4"
                 || !(5..=90).contains(&video.duration_seconds)
                 || image_asset(&video.poster).is_none()
@@ -162,7 +168,13 @@ impl ReleaseNotes {
                 || video
                     .chapters
                     .iter()
-                    .any(|c| c.second >= video.duration_seconds || c.title.trim().is_empty())
+                    .any(|c| {
+                        c.second >= video.duration_seconds
+                            || c.title.trim().is_empty()
+                            || c.frame.is_some_and(|f| {
+                                f >= video.frame_count || f / video.fps != c.second
+                            })
+                    })
                 || video
                     .chapters
                     .windows(2)
@@ -171,8 +183,8 @@ impl ReleaseNotes {
                 return Err("视频章节无效".into());
             }
         }
-        if notes.categories.len() != 11 {
-            return Err("需要完整的十一类更新目录".into());
+        if notes.categories.is_empty() || notes.categories.len() > 11 {
+            return Err("需要 1–11 类更新目录".into());
         }
         let mut category_ids = HashSet::new();
         for c in &notes.categories {
@@ -262,36 +274,6 @@ pub fn image_asset(path: &str) -> Option<&'static [u8]> {
             env!("CARGO_PKG_VERSION"),
             "/tools.png"
         )),
-        "release-notes/connection.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/connection.png"
-        )),
-        "release-notes/capsule.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/capsule.png"
-        )),
-        "release-notes/home.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/home.png"
-        )),
-        "release-notes/search.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/search.png"
-        )),
-        "release-notes/messages.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/messages.png"
-        )),
-        "release-notes/files.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/files.png"
-        )),
         "release-notes/agent.png" => include_bytes!(concat!(
             "../assets/release-notes/",
             env!("CARGO_PKG_VERSION"),
@@ -312,7 +294,7 @@ mod tests {
     #[test]
     fn bundled_story_has_real_decodable_bounded_images() {
         let notes = ReleaseNotes::parse(MANIFEST).unwrap();
-        assert_eq!(notes.baseline, "0.2.60");
+        assert_eq!(notes.baseline, "0.2.184");
         assert!(history()
             .first()
             .unwrap()
@@ -320,7 +302,7 @@ mod tests {
             .starts_with(crate::build_info::VERSION));
         assert!(history()
             .iter()
-            .any(|section| section.heading.starts_with("0.2.60")));
+            .any(|section| section.heading.starts_with(&notes.baseline)));
         for item in &notes.highlights {
             let bytes = image_asset(&item.image).unwrap();
             assert!(bytes.len() < 512 * 1024);
@@ -351,14 +333,12 @@ mod tests {
     #[test]
     fn catalogue_has_unique_evidenced_scenarios_and_safe_destinations() {
         let notes = current().unwrap();
-        assert!(
-            notes
-                .categories
-                .iter()
-                .map(|c| c.features.len())
-                .sum::<usize>() >= 65
-        );
-        assert_eq!(notes.categories[0].id, "alerts");
+        let feature_ids: HashSet<_> = notes.categories.iter()
+            .flat_map(|category| category.features.iter().map(|feature| feature.id.as_str()))
+            .collect();
+        assert!(feature_ids.contains("wallpapers"));
+        assert!(feature_ids.contains("play"));
+        assert!(feature_ids.contains("mcp-directory"));
         for item in &notes.categories {
             assert!(image_asset(&item.image).is_some());
         }

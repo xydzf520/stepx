@@ -9,7 +9,7 @@
 
 Linux / macOS / Windows · Rust 原生客户端 · 面向 STEPX Neo / PZ261A
 
-[下载安装](https://github.com/xydzf520/stepx/releases/latest) · [快速开始](docs/GETTING_STARTED.md) · [本版更新](docs/releases/0.2.187/release.md) · [反馈问题](https://github.com/xydzf520/stepx/issues)
+[下载安装](https://github.com/xydzf520/stepx/releases/latest) · [快速开始](https://github.com/xydzf520/stepx/blob/547cae5209fae753bf91c5b8b2160c423ac329c0/docs/GETTING_STARTED.md) · [本版更新](docs/releases/0.2.187/release.md) · [反馈问题](https://github.com/xydzf520/stepx/issues)
 
 </div>
 
@@ -19,7 +19,7 @@ Linux / macOS / Windows · Rust 原生客户端 · 面向 STEPX Neo / PZ261A
 
 从「壁纸库」选图、收藏、预览手机动态壁纸。在「小工具 → Google Play」核对三个组件并验证商店能否打开。0.2.187 新增「小工具 → MCP 原生能力」，按已连接手机查看工具，控制手机音乐或在 Amoo 准备成长计划指令。
 
-[壁纸、Google Play 与 MCP 更新说明](docs/releases/0.2.187/release.md) · [看三项功能实录](https://github.com/xydzf520/stepx/releases/download/v0.2.187/StepX-Companion-0.2.187-update.mp4) · [下载文件与 SHA-256](https://github.com/xydzf520/stepx/releases/tag/v0.2.187) · [本版构建源码](https://github.com/xydzf520/stepx/tree/v0.2.187) · [以往更新合集](docs/RELEASE_0_2_184.md)
+[壁纸、Google Play 与 MCP 更新说明](docs/releases/0.2.187/release.md) · [看三项功能实录](https://github.com/xydzf520/stepx/releases/download/v0.2.187/StepX-Companion-0.2.187-update.mp4) · [下载文件与 SHA-256](https://github.com/xydzf520/stepx/releases/tag/v0.2.187) · [本版构建源码](https://github.com/xydzf520/stepx/tree/v0.2.187) · [以往更新合集](https://github.com/xydzf520/stepx/blob/547cae5209fae753bf91c5b8b2160c423ac329c0/docs/RELEASE_0_2_184.md)
 
 本版提供常规 Android 安装与启动检测。手机伴侣包含壁纸功能。系统级权限维护和特殊 OTA 工具不随此发行包提供。
 
@@ -31,6 +31,10 @@ Linux / macOS / Windows · Rust 原生客户端 · 面向 STEPX Neo / PZ261A
 | Linux x64 | [下载安装包](https://github.com/xydzf520/stepx/releases/download/v0.2.187/StepX-Companion-0.2.187-linux-x86_64.tar.gz) | Ubuntu 24.04 构建基线，glibc 2.39+ |
 
 包内提供 ADB、scrcpy、Python、Java 与 APK 校验工具，请完整解压。手机高级能力依赖受支持固件及授权，客户端会核验设备与接口。
+
+[壁纸使用指南](docs/WALLPAPERS.md) · [MCP 真机验证记录](docs/research/mcp-build-26.md)
+
+以下是截至 0.2.184 的功能与使用场景回顾。
 
 ## 1. 首页成为工作与生活的日常入口
 
@@ -98,7 +102,7 @@ Agent 有独立设置，覆盖找资料、拟回复、整理待办和日程草�
 
  [完整产品介绍](https://github.com/xydzf520/stepx/releases/download/v0.2.180/StepX-product-0.2.180.mp4) · [累计更新演示](https://github.com/xydzf520/stepx/releases/download/v0.2.180/StepX-0.2.60-to-0.2.180.mp4)
 
-图片与视频来自 0.2.180 的真实客户端和隔离演示数据；本页文字已合并至 0.2.184。
+本节的两段视频与历史截图来自 0.2.180 的真实客户端和隔离演示数据。
 
 <details>
 <summary>适用范围与详细更新记录</summary>
@@ -118,7 +122,7 @@ Agent 有独立设置，覆盖找资料、拟回复、整理待办和日程草�
 4. 需要无线使用时，让手机和电脑连接同一局域网，完成扫码或数字配对。
 5. 从首页查看安排和最近文件，或进入消息、Amoo、背屏与小工具。
 
-[图文连接指南](docs/GETTING_STARTED.md) · [完整功能说明](docs/FEATURE_GUIDE.md) · [功能对应版本与日期](docs/FEATURE_HISTORY.md)
+[图文连接指南](https://github.com/xydzf520/stepx/blob/547cae5209fae753bf91c5b8b2160c423ac329c0/docs/GETTING_STARTED.md) · [完整功能说明](https://github.com/xydzf520/stepx/blob/547cae5209fae753bf91c5b8b2160c423ac329c0/docs/FEATURE_GUIDE.md) · [功能对应版本与日期](https://github.com/xydzf520/stepx/blob/547cae5209fae753bf91c5b8b2160c423ac329c0/docs/FEATURE_HISTORY.md)
 
 ## 数据与隐私
 
@@ -132,7 +136,7 @@ cd stepx
 cargo build --release --locked --manifest-path desktop/Cargo.toml
 ```
 
-UI 依赖已放在 `vendor/`。系统依赖、Android 构建和打包见 [构建指南](docs/BUILDING.md)。欢迎提交复现步骤、跨平台问题和 Pull Request。
+UI 依赖已放在 `vendor/`。当前版本的系统依赖、构建命令和打包步骤见 [跨平台构建流程](.github/workflows/release.yml)。欢迎提交复现步骤、跨平台问题和 Pull Request。
 
 ## 许可与反馈
 

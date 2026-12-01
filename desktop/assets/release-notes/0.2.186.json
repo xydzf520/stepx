@@ -1,0 +1,120 @@
+{
+  "version": "0.2.186",
+  "baseline": "0.2.184",
+  "baseline_url": "https://github.com/xydzf520/stepx/releases/tag/v0.2.184",
+  "date": "2026-12-01",
+  "title": "从电脑挑壁纸，到手机上看效果",
+  "summary": "按来源和题材浏览，右键收藏或发到手机取景。Google Play 检测可直接验证商店能否打开。",
+  "captured_from": "0.2.186",
+  "highlights": [
+    {
+      "id": "highlight-wallpapers",
+      "category": "phone-tools",
+      "title": "给手机换张壁纸",
+      "summary": "从左侧服务打开壁纸库，按题材翻页，收藏或发到手机。",
+      "image": "release-notes/phone.png",
+      "image_alt": "壁纸库中的来源筛选与预览",
+      "caption": "壁纸库中的来源筛选与预览",
+      "action_label": "查看详情"
+    },
+    {
+      "id": "highlight-play",
+      "category": "reliability",
+      "title": "原生商店能不能打开，一次查清",
+      "summary": "检查三个组件和实际前台状态。商店闪退会显示具体原因。",
+      "image": "release-notes/tools.png",
+      "image_alt": "构建 26 的历史真机验证画面",
+      "caption": "构建 26 的历史真机验证画面",
+      "action_label": "查看详情"
+    }
+  ],
+  "boundaries": [
+    "普通安装按已核验的本地素材补缺，手机需要授权 ADB。",
+    "此前 PZ261A 构建 26 配合 Play 45.7.17 的实测止于商店启动，登录和下载未通过。"
+  ],
+  "video": {
+    "title": "41 秒，在电脑上给手机换张壁纸",
+    "summary": "按来源选图、预览收藏，再到手机看动态效果。片尾是原生商店的检测与实测记录。",
+    "duration_seconds": 41,
+    "captured_from": "0.2.185 壁纸开发界面；收录于 0.2.186",
+    "poster": "release-notes/phone.png",
+    "caption": "当前窗口内静音播放，带中文字幕",
+    "file": "release-notes/tour.mp4",
+    "native_file": "release-notes/tour.h264",
+    "fps": 12,
+    "frame_count": 490,
+    "chapters": [
+      {
+        "second": 0,
+        "frame": 0,
+        "title": "壁纸入口"
+      },
+      {
+        "second": 7,
+        "frame": 86,
+        "title": "筛选图库"
+      },
+      {
+        "second": 14,
+        "frame": 172,
+        "title": "预览与收藏"
+      },
+      {
+        "second": 22,
+        "frame": 267,
+        "title": "动态预览"
+      },
+      {
+        "second": 29,
+        "frame": 352,
+        "title": "商店检测"
+      }
+    ]
+  },
+  "categories": [
+    {
+      "id": "phone-tools",
+      "title": "给手机换张壁纸",
+      "outcome": "从左侧服务打开壁纸库，按题材翻页，收藏或发到手机。",
+      "image": "release-notes/phone.png",
+      "features": [
+        {
+          "id": "wallpapers",
+          "title": "给手机换张壁纸",
+          "benefit": "从左侧服务打开壁纸库，按题材翻页，收藏或发到手机。",
+          "destination": "wallpapers",
+          "versions": [
+            "0.2.186"
+          ],
+          "details": [
+            "壁纸库中的来源筛选与预览"
+          ],
+          "kind": "改进",
+          "condition": "打开手机伴侣后可预览壁纸。"
+        }
+      ]
+    },
+    {
+      "id": "reliability",
+      "title": "原生商店能不能打开，一次查清",
+      "outcome": "检查三个组件和实际前台状态。商店闪退会显示具体原因。",
+      "image": "release-notes/tools.png",
+      "features": [
+        {
+          "id": "play",
+          "title": "原生商店能不能打开，一次查清",
+          "benefit": "检查三个组件和实际前台状态。商店闪退会显示具体原因。",
+          "destination": "google_play",
+          "versions": [
+            "0.2.186"
+          ],
+          "details": [
+            "构建 26 的历史真机验证画面"
+          ],
+          "kind": "改进",
+          "condition": "实际登录和下载请在手机内确认。"
+        }
+      ]
+    }
+  ]
+}

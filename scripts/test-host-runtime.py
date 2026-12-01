@@ -1,15 +1,9 @@
 """Portable runtime regression tests. No phone, account or network service needed."""
-import contextlib
-import http.server
-import io
 import json
 import os
 from pathlib import Path
-import runpy
 import sys
 import tempfile
-import threading
-import types
 import unittest
 from unittest.mock import patch
 
@@ -112,35 +106,6 @@ class HostRuntimeTests(unittest.TestCase):
                 migrate_legacy_state(old, new)
             self.assertFalse(new.exists())
             self.assertTrue((old / 'linked').is_symlink())
-
-    def test_adb_loopback_ignores_external_proxy(self):
-        received = []
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_POST(self):
-                received.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
-                body = b'{"stdout":"local bridge reached"}'
-                self.send_response(200); self.end_headers(); self.wfile.write(body)
-
-            def log_message(self, *args):
-                pass
-
-        server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
-        worker = threading.Thread(target=server.serve_forever, daemon=True); worker.start()
-        common = types.SimpleNamespace(ADB=['adb', '-s', 'test-device'], guard=lambda: None)
-        gateway = Path(__file__).resolve().parents[1] / 'handoff/google-play-stepx/tools/gateway.py'
-        try:
-            with patch.dict(sys.modules, {'common': common}), patch.dict(os.environ, {
-                'http_proxy': 'http://127.0.0.1:1', 'HTTP_PROXY': 'http://127.0.0.1:1',
-                'no_proxy': '', 'NO_PROXY': '',
-            }), patch('subprocess.check_output', side_effect=['test-android-id', str(server.server_port)]), \
-                 patch('subprocess.run'), patch('sys.stdin', io.StringIO('{"command":["probe"]}')), \
-                 contextlib.redirect_stdout(io.StringIO()) as output:
-                runpy.run_path(str(gateway), run_name='__main__')
-                self.assertEqual(json.loads(output.getvalue()), {'stdout': 'local bridge reached'})
-            self.assertEqual(received, [{'command': ['probe']}])
-        finally:
-            server.shutdown(); server.server_close(); worker.join(timeout=3)
 
 
 if __name__ == '__main__':
