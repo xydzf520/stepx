@@ -20,6 +20,7 @@ pub enum Destination {
     Gallery,
     Wallpapers,
     GooglePlay,
+    McpHub,
     BackScreen,
     Tools,
     Connect,
@@ -273,36 +274,6 @@ pub fn image_asset(path: &str) -> Option<&'static [u8]> {
             env!("CARGO_PKG_VERSION"),
             "/tools.png"
         )),
-        "release-notes/connection.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/connection.png"
-        )),
-        "release-notes/capsule.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/capsule.png"
-        )),
-        "release-notes/home.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/home.png"
-        )),
-        "release-notes/search.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/search.png"
-        )),
-        "release-notes/messages.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/messages.png"
-        )),
-        "release-notes/files.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/files.png"
-        )),
         "release-notes/agent.png" => include_bytes!(concat!(
             "../assets/release-notes/",
             env!("CARGO_PKG_VERSION"),
@@ -367,6 +338,7 @@ mod tests {
             .collect();
         assert!(feature_ids.contains("wallpapers"));
         assert!(feature_ids.contains("play"));
+        assert!(feature_ids.contains("mcp-directory"));
         for item in &notes.categories {
             assert!(image_asset(&item.image).is_some());
         }

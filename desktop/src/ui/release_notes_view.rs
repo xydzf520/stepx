@@ -21,7 +21,7 @@ fn destination_icon(d: Destination) -> UiIcon {
         Destination::Alarms => UiIcon::Clock,
         Destination::Gallery | Destination::Wallpapers => UiIcon::Image,
         Destination::BackScreen => UiIcon::Matrix,
-        Destination::Tools | Destination::GooglePlay => UiIcon::Tools,
+        Destination::Tools | Destination::GooglePlay | Destination::McpHub => UiIcon::Tools,
         Destination::Connect => UiIcon::Wifi,
         Destination::Account => UiIcon::User,
         Destination::Settings => UiIcon::Settings,
@@ -59,13 +59,7 @@ fn category_label(id: &str) -> &'static str {
 }
 fn bundled_image(path: &str) -> &'static str {
     match path {
-        "release-notes/home.png" => "release-notes/home.png",
-        "release-notes/search.png" => "release-notes/search.png",
-        "release-notes/messages.png" => "release-notes/messages.png",
-        "release-notes/files.png" => "release-notes/files.png",
         "release-notes/agent.png" => "release-notes/agent.png",
-        "release-notes/capsule.png" => "release-notes/capsule.png",
-        "release-notes/connection.png" => "release-notes/connection.png",
         "release-notes/tools.png" => "release-notes/tools.png",
         _ => "release-notes/phone.png",
     }

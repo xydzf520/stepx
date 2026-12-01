@@ -574,9 +574,10 @@ impl Companion {
                 self.save_whats_new_state(Some(stepx_companion::build_info::VERSION));
                 match destination {
                     D::Search => self.handle_action(&Action::GlobalSearch(super::global_search::SearchAction::Open), ctx),
-                    D::GooglePlay => {
+                    D::GooglePlay | D::McpHub => {
+                        let page = if matches!(destination, D::McpHub) { ToolPage::McpHub } else { ToolPage::Google };
                         self.handle_action(&Action::Page(Page::Tools), ctx);
-                        self.handle_action(&Action::OpenTool(Some(ToolPage::Google)), ctx);
+                        self.handle_action(&Action::OpenTool(Some(page)), ctx);
                     }
                     D::Agent => self.handle_action(&Action::Settings(SettingsAction::Tab(super::settings_state::AGENT_SETTINGS_TAB)), ctx),
                     D::About => {

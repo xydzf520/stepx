@@ -1,23 +1,15 @@
-# StepX Companion 0.2.186
+# StepX Companion
 
-在电脑上挑选手机壁纸，预览满意后再设置到主屏或锁屏。本版还可以从桌面检查原生 Google Play 的安装与启动状态。
+在电脑上挑手机壁纸、验证原生 Google Play 的状态，也能按手机实际提供的能力控制音乐、准备 Amoo 指令。支持 Windows、macOS 和 Linux。
 
-[下载与更新视频](https://github.com/xydzf520/stepx/releases/tag/v0.2.186) · [本次更新说明](docs/releases/0.2.186/release.md) · [壁纸使用指南](docs/WALLPAPERS.md)
+**[下载 0.2.187](https://github.com/xydzf520/stepx/releases/tag/v0.2.187)** · [看三项功能实录](https://github.com/xydzf520/stepx/releases/download/v0.2.187/StepX-Companion-0.2.187-update.mp4) · [本次更新说明](docs/releases/0.2.187/release.md)
 
-## 换一张手机壁纸
+| 想做什么 | 从哪里进入 | 版本 |
+| --- | --- | --- |
+| 在大屏挑壁纸，右键收藏，发到手机后裁切或预览动态效果 | 服务 → 壁纸库 | 0.2.186 |
+| 确认 Google 的三个组件是否装齐，实测商店能否打开 | 小工具 → Google Play | 0.2.186 |
+| 看手机声明了哪些工具，控制当前播放器，或在 Amoo 准备成长计划指令 | 小工具 → MCP 原生能力 | 0.2.187 |
 
-1. 打开左侧「服务 → 壁纸库」，选来源和题材，翻页挑图。
-2. 单击看大图，右键收藏、保存原图，或发送到手机预览。
-3. 在 StepX伴侣里调整取景，选择主屏、锁屏或两者。「动态壁纸」里还可以预览极光和动态时辰。
+Google Play 的检查区分组件安装和商店启动。在已验证的 PZ261A 构建 26 与 Play 商店 45.7.17 组合上，三个组件已安装，商店仍在登录前退出。
 
-## 检查手机上的 Google Play
-
-在「小工具 → Google Play」读取三个组件，再点「验证商店启动」。客户端会区分安装包存在、商店实际打开和因系统权限退出。账号登录和应用下载需在手机上确认。
-
-普通安装可使用自己已有并与清单摘要相符的本地 APK，按 Android 的安装提示只补缺项。本次提供的程序不包含 Google 安装包。之前 PZ261A 构建 26 配合 Play 45.7.17 的普通安装实测停在商店启动阶段。
-
-## 发行范围
-
-本分支用于常规 Android 功能的公开构建。提供桌面客户端、集成壁纸功能的 StepX伴侣和更新视频。系统级权限维护、受限的系统服务安装和特殊 OTA 探测不随本版分发。发布页面列出通过验证的平台安装包及 SHA-256。
-
-[项目主分支和历史文档](https://github.com/xydzf520/stepx/tree/main) · [开源许可](LICENSE) · [第三方许可](THIRD_PARTY_NOTICES.md)
+[壁纸使用指南](docs/WALLPAPERS.md) · [手机能力实测记录](docs/research/mcp-build-26.md) · [历版更新](CHANGELOG.md) · [主分支项目介绍](https://github.com/xydzf520/stepx/tree/main) · [开源许可](LICENSE) · [第三方许可](THIRD_PARTY_NOTICES.md)
