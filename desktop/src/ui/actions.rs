@@ -2162,6 +2162,7 @@ impl Companion {
                 }
             }
             Action::ClearContent => self.content.clear(),
+            Action::McpDirectory(command) => self.mcp_command(command, ctx),
             Action::CopyText(text, msg) => {
                 ctx.clipboard()
                     .write(ClipboardContent::plain_text(text.clone()));
@@ -2765,9 +2766,9 @@ impl Companion {
                     Some(ToolPage::Services) => Action::InspectServices,
                     Some(ToolPage::Screen) => Action::Screenshot,
                     Some(ToolPage::Device) => Action::Summary,
+                    Some(ToolPage::McpHub) => Action::McpDirectory(mcp_directory_view::Command::Refresh),
                     Some(
                         ToolPage::Clipboard
-                        | ToolPage::McpHub
                         | ToolPage::AiSafety
                         | ToolPage::Wellbeing,
                     ) => {

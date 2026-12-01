@@ -591,6 +591,13 @@ impl Companion {
    let Ok(bytes)=std::fs::read(dir.join("command.json"))else{return;};let Ok(v)=serde_json::from_slice::<serde_json::Value>(&bytes)else{return;};let seq=v["seq"].as_u64().unwrap_or(0);if seq<=last.0{return;}last.0=seq;
    let mut error=None;
    match v["op"].as_str().unwrap_or("") {
+    "preview_mcp_directory" if self.demo_mode => {
+      match serde_json::from_value(v["directory"].clone()) {
+        Ok(directory) => self.preview_mcp_directory(directory),
+        Err(e) => error=Some(e.to_string()),
+      }
+      ctx.notify();
+    }
     "preview_google_install" if self.demo_mode => {
       use stepx_companion::device::GoogleSuiteStatus;
       self.desktop_update.whats_new_open = false;

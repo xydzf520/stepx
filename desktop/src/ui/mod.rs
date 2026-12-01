@@ -21,6 +21,7 @@ mod global_search;
 mod keyboard_input;
 mod recent_files_state;
 mod release_notes_view;
+mod mcp_directory_view;
 use recent_files_state::{RecentFilesAction, RecentFilesState};
 mod header_bar;
 use global_search::{SearchAction, SearchState};
@@ -667,7 +668,7 @@ impl ToolPage {
             Self::Apk => "从电脑选择 APK，安装到当前连接的手机。",
             Self::Screen => "本机高清投屏、局域网多协议跨机投屏（DLNA / AirPlay / Web / Miracast）与截图。",
             Self::Clipboard => "电脑与手机剪贴板实时双向秒传、验证码提取、链接跨端打开与同步记录。",
-            Self::McpHub => "StepOS 20 项系统级 MCP 服务状态监测、快捷系统控制（音量/亮度/勿扰/网络）与跨应用调度。",
+            Self::McpHub => "查看已连接手机声明的服务与工具，控制当前播放器或在 Amoo 中准备成长计划指令。",
             Self::AiSafety => "管理端侧大模型 NPU 引擎（AIEngine）、AI 安全审计台账与四大核心感知操控权限一键修复。",
             Self::Wellbeing => "查看今日手机亮屏时长、解锁次数、高频应用可视化排行、背屏专注番茄钟与 AlphaMe 个人画像。",
             Self::Services => "查看可管理的系统服务，按需停用或恢复。",
@@ -1073,6 +1074,7 @@ pub(crate) enum Action {
     // Clipboard
     Copy,
     CopyText(String, String),
+    McpDirectory(mcp_directory_view::Command),
     ClearContent,
     // Home Hub Actions
     HomeRefreshAll,
@@ -1662,6 +1664,7 @@ struct Companion {
     connection_watch: connection_watch::ConnectionWatch,
     battery: battery_state::BatteryUi,
     pub(super) device_epoch: u64,
+    mcp_directory: mcp_directory_view::DirectoryUi,
     pub(super) sms_sending_in_flight: bool,
     pub(super) next_temp_sms_id: i64,
     pub(super) pending_outcome_in_flight: Option<outcome_apply::OutcomeApplyInFlight>,
@@ -2155,6 +2158,7 @@ impl Companion {
             connection_watch: Default::default(),
             battery: Default::default(),
             device_epoch: 0,
+            mcp_directory: Default::default(),
             sms_sending_in_flight: false,
             next_temp_sms_id: -1,
             pending_outcome_in_flight: None,
@@ -2495,10 +2499,8 @@ impl Companion {
             Page::Overview | Page::Gallery => self.selected.is_some(),
             Page::Tools => {
                 self.selected.is_some()
-                    && matches!(
-                        self.tool_page,
-                        Some(ToolPage::McpHub | ToolPage::AiSafety | ToolPage::Wellbeing)
-                    )
+                    && (matches!(self.tool_page, Some(ToolPage::AiSafety | ToolPage::Wellbeing))
+                        || (self.tool_page == Some(ToolPage::McpHub) && self.mcp_directory.shortcuts))
             }
             _ => false,
         }
@@ -2879,6 +2881,7 @@ impl Companion {
     }
 
     fn tick(&mut self, ctx: &mut ViewContext<Self>) {
+        self.load_mcp_directory(ctx, false);
         self.poll_file_dialog(ctx);
         self.auto_load_wallpaper_feed(ctx);
         self.poll_storage_maintenance(ctx);
@@ -3765,13 +3768,13 @@ impl Companion {
                             self.tool_page,
                             None | Some(
                                 ToolPage::Clipboard
-                                    | ToolPage::McpHub
                                     | ToolPage::AiSafety
                                     | ToolPage::Wellbeing
                             )
                         )))
                         || (self.back_screen.stepos_suite.checked
                             && !self.back_screen.stepos_suite_loading))
+                    && (self.page != Page::Tools || self.tool_page != Some(ToolPage::McpHub) || self.phone_mcp_ready())
                     && (self.page != Page::Gallery
                         || (self.back_screen.gallery_checked
                             && !self.back_screen.gallery_loading))

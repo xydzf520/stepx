@@ -19,6 +19,7 @@ pub mod google;
 pub mod local_store;
 pub mod mirror;
 pub mod mirror_window;
+pub mod mcp_directory;
 pub mod native_mcp;
 pub mod openclaw;
 pub mod pairing;

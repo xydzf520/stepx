@@ -1,0 +1,461 @@
+{
+  "fingerprint": "StepX/pandora/pandora:16/BQ2A.260122.002-BP2A.250705.008/26:user/release-keys",
+  "services": {
+    "com.android.alarmclock/com.stepos.alarmclock.mcp.AlarmMCPService": {
+      "tools": [
+        "alarm_clock_add",
+        "alarm_clock_delete",
+        "alarm_clock_delete_all",
+        "alarm_clock_disable",
+        "alarm_clock_disable_one",
+        "alarm_clock_get_current_time_by_city",
+        "alarm_clock_get_current_time_zone",
+        "alarm_clock_get_enable",
+        "alarm_clock_snooze",
+        "alarm_clock_timer_add"
+      ],
+      "version": "10046"
+    },
+    "com.android.calendar/com.stepos.calendar.mcp.CalendarAbsMCPService": {
+      "tools": [
+        "calendar_add_event",
+        "calendar_add_special_event",
+        "calendar_delete_event",
+        "calendar_delete_special_event",
+        "calendar_edit_event",
+        "calendar_edit_special_event",
+        "calendar_query_event",
+        "calendar_query_special_event"
+      ],
+      "version": "100019"
+    },
+    "com.android.dialer/com.stepos.mcp.service.AbilityService": {
+      "tools": [
+        "dialer_accept_call",
+        "dialer_add_group",
+        "dialer_add_number_to_blocked_list",
+        "dialer_call_back",
+        "dialer_call_contact",
+        "dialer_call_to",
+        "dialer_check_last_caller",
+        "dialer_contacts_add",
+        "dialer_contacts_copy_number",
+        "dialer_contacts_delete",
+        "dialer_contacts_query",
+        "dialer_contacts_restore",
+        "dialer_contacts_set_starred",
+        "dialer_contacts_update",
+        "dialer_delete_calllog",
+        "dialer_delete_number_from_blocked_list",
+        "dialer_hangup_call",
+        "dialer_open_call_settings",
+        "dialer_open_contacts_editor",
+        "dialer_open_medical_emergency_information",
+        "dialer_open_my_business_card",
+        "dialer_open_sim_card_settings",
+        "dialer_query_blocked_number",
+        "dialer_query_call_duration_ranking",
+        "dialer_query_calllog",
+        "dialer_query_calllog_by_number",
+        "dialer_query_calllog_by_type",
+        "dialer_query_calllog_of_contact",
+        "dialer_settings_allow_viewing_medical_information",
+        "dialer_settings_enable_incoming_flip_silent",
+        "dialer_settings_enable_power_button_ends_call",
+        "dialer_settings_open_auto_record_screen",
+        "dialer_settings_sos_auto_call",
+        "dialer_settings_vibrate_when_mocall_connected",
+        "dialer_show_dialpad",
+        "dialer_show_incall_screen"
+      ],
+      "version": "10012"
+    },
+    "com.android.mms/com.stepos.mcp.service.AbilityService": {
+      "tools": [
+        "sms_account_balance_inquiry",
+        "sms_data_balance_inquiry",
+        "sms_delete",
+        "sms_draft_delete",
+        "sms_draft_get",
+        "sms_draft_save",
+        "sms_forward",
+        "sms_open_collected_list",
+        "sms_open_notice_list",
+        "sms_open_personal_list",
+        "sms_open_settings_page",
+        "sms_read_status",
+        "sms_schedule_send",
+        "sms_search",
+        "sms_send",
+        "sms_send_direct",
+        "sms_settings_auto_retrieval",
+        "sms_settings_center_num",
+        "sms_settings_delivery_reports",
+        "sms_settings_expired_pickup",
+        "sms_settings_expired_veri",
+        "sms_settings_intelligent_msg",
+        "sms_settings_notif_detail",
+        "sms_settings_quick_reply",
+        "sms_settings_risk_url",
+        "sms_settings_sim_messages",
+        "sms_statistics",
+        "sms_thread_delete"
+      ],
+      "version": "10134"
+    },
+    "com.android.packageinstaller/com.stepos.packageinstaller.mcp.McpService": {
+      "tools": [
+        "security_packageinstaller_install_calendar",
+        "security_packageinstaller_install_filemanager",
+        "security_packageinstaller_uninstall"
+      ],
+      "version": "36"
+    },
+    "com.android.permissioncontroller/com.stepos.permissioncontroller.mcp.McpService": {
+      "tools": [
+        "security_permissioncontroller_delete_file_and_image_protect",
+        "security_permissioncontroller_enter_file_recycle_bin_page",
+        "security_permissioncontroller_enter_image_recycle_bin_page",
+        "security_permissioncontroller_global_camera",
+        "security_permissioncontroller_global_location",
+        "security_permissioncontroller_global_microphone"
+      ],
+      "version": "360000000"
+    },
+    "com.android.settings/.stepos.mcp.McpService": {
+      "tools": [
+        "settings_adjust_brightness",
+        "settings_adjust_font_size",
+        "settings_adjust_navigation_mode",
+        "settings_adjust_sound",
+        "settings_airplane_mode_switch",
+        "settings_app_lock_config_switch",
+        "settings_auto_brightness_switch",
+        "settings_auto_rotation_switch",
+        "settings_battery_percentage_switch",
+        "settings_battery_saver_switch",
+        "settings_bluetooth_switch",
+        "settings_charging_notif_sound_switch",
+        "settings_choose_wifi",
+        "settings_dark_mode_switch",
+        "settings_data_switch",
+        "settings_dialing_keypad_sound_switch",
+        "settings_disturb_mode_switch",
+        "settings_eye_protection_mode_switch",
+        "settings_forget_wifi",
+        "settings_get_airplane_mode_state",
+        "settings_get_app_lock_state",
+        "settings_get_auto_brightness_state",
+        "settings_get_auto_rotation_state",
+        "settings_get_battery_percentage_state",
+        "settings_get_battery_saver_state",
+        "settings_get_bluetooth_state",
+        "settings_get_charging_notif_sound_state",
+        "settings_get_current_battery_level",
+        "settings_get_dark_mode_state",
+        "settings_get_data_state",
+        "settings_get_dialing_keypad_sound_state",
+        "settings_get_hotspot_state",
+        "settings_get_liftToCheck_phone_state",
+        "settings_get_one_handed_mode_state",
+        "settings_get_screen_lock_sound_state",
+        "settings_get_screen_saver_state",
+        "settings_get_tapToCheck_phone_state",
+        "settings_get_touch_sound_state",
+        "settings_get_vibration_state",
+        "settings_get_wifi_state",
+        "settings_hotspot_switch",
+        "settings_liftToCheck_phone_switch",
+        "settings_one_handed_mode_switch",
+        "settings_open_feedback",
+        "settings_open_language",
+        "settings_screen_lock_sound_switch",
+        "settings_screen_saver_switch",
+        "settings_set_media_sound",
+        "settings_set_screen_off_time",
+        "settings_tapToCheck_phone_switch",
+        "settings_touch_sound_switch",
+        "settings_vibration_switch",
+        "settings_wifi_switch"
+      ],
+      "version": "10008000"
+    },
+    "com.android.soundrecorder/.atomicabilitymcp.RecordManagerMcpService": {
+      "tools": [
+        "lite_recorder_open_home",
+        "lite_recorder_open_recording",
+        "lite_recorder_pause_recording",
+        "lite_recorder_resume_recording",
+        "lite_recorder_stop_recording"
+      ],
+      "version": "100036"
+    },
+    "com.android.systemui/.stepos.mcp.mcpservice.SystemUIMCPService": {
+      "tools": [
+        "open_flash_light",
+        "query_notification_info"
+      ],
+      "version": "10000000"
+    },
+    "com.stepos.ability/com.stepos.taskrobot.ability.TaskRobotMCPService": {
+      "tools": [
+        "mdi_back",
+        "mdi_capture",
+        "mdi_click",
+        "mdi_fling",
+        "mdi_home",
+        "mdi_ime_enable",
+        "mdi_key_event",
+        "mdi_long_click",
+        "mdi_move_app",
+        "mdi_open_app",
+        "mdi_scale",
+        "mdi_set_text",
+        "mdi_snapshot",
+        "mdi_swipe",
+        "mdi_tap",
+        "mdi_task_create",
+        "mdi_task_finish",
+        "mdi_top_app",
+        "mdi_wait"
+      ],
+      "version": "104002"
+    },
+    "com.stepos.agentsafetycenter/.mcp.service.AbilityService": {
+      "tools": [
+        "file_restore",
+        "file_safe_delete"
+      ],
+      "version": "10034"
+    },
+    "com.stepos.ailauncher/.agent.ability.VoiceAbilityService": {
+      "tools": [
+        "ailauncher_launch_alipay_cashier",
+        "ailauncher_launch_grow_plan",
+        "ailauncher_load_tripartite_common_card",
+        "ailauncher_music_control",
+        "assistant_change_voice_id",
+        "assistant_get_voice_list",
+        "assistant_show_risk_statement"
+      ],
+      "version": "100031"
+    },
+    "com.stepos.calculator/.mcp.CalculatorMCPService": {
+      "tools": [
+        "evaluate_expression"
+      ],
+      "version": "10023"
+    },
+    "com.stepos.common.ability.proxy/com.stepos.common.ability.biz.CommonAbilityService": {
+      "tools": [
+        "batch_file_upload",
+        "batch_file_upload_all_progress",
+        "batch_file_upload_return_all",
+        "cancel_back_screen_countdown",
+        "check_app_installed_by_name",
+        "check_app_installed_by_package",
+        "clear_back_screen_frame",
+        "common_ability_check_app_permission",
+        "common_ability_clipboard_text",
+        "common_ability_get_app_count",
+        "common_ability_get_app_list",
+        "common_ability_get_app_permissions",
+        "common_ability_get_app_versioncode",
+        "common_ability_get_screen_size",
+        "common_ability_has_face_rec",
+        "common_ability_has_fingerprint",
+        "common_ability_play_music",
+        "get_back_screen_auto_brightness",
+        "get_back_screen_auto_rotate",
+        "get_back_screen_basic_type",
+        "get_back_screen_brightness",
+        "get_back_screen_camera_link",
+        "get_back_screen_display_info",
+        "get_back_screen_display_mode",
+        "get_back_screen_enabled",
+        "open_app_by_name",
+        "open_app_by_package",
+        "open_url_with_browser",
+        "set_back_screen_auto_brightness",
+        "set_back_screen_auto_rotate",
+        "set_back_screen_basic_type",
+        "set_back_screen_brightness",
+        "set_back_screen_camera_link",
+        "set_back_screen_display_mode",
+        "set_back_screen_enabled",
+        "set_back_screen_frame",
+        "show_notify_by_info",
+        "show_widget_by_package_class",
+        "sleep_back_screen",
+        "speak_text",
+        "start_back_screen_countdown",
+        "start_vibration",
+        "stop_speak_text",
+        "stop_vibration",
+        "wake_up_back_screen"
+      ],
+      "version": "10024"
+    },
+    "com.stepos.feedback/.mcp.FeedBackMCPService": {
+      "tools": [
+        "feedback_submit_question"
+      ],
+      "version": "10015"
+    },
+    "com.stepos.filemanager/.mcp.FileManagerMcpService": {
+      "tools": [
+        "filemanager_create_file",
+        "filemanager_create_folder",
+        "filemanager_edit_file_name",
+        "filemanager_edit_folder_name",
+        "filemanager_get_apk_file_list",
+        "filemanager_get_bluetooth_file_list",
+        "filemanager_get_browser_file_list",
+        "filemanager_get_compress_file_list",
+        "filemanager_get_document_file_list",
+        "filemanager_get_download_file_list",
+        "filemanager_get_file_create_time",
+        "filemanager_get_file_detail",
+        "filemanager_get_file_path",
+        "filemanager_get_file_size",
+        "filemanager_get_file_update_time",
+        "filemanager_get_garbage_file_list",
+        "filemanager_get_ringtone_file_list",
+        "filemanager_get_screen_recording_file_list",
+        "filemanager_get_screenshot_file_list",
+        "filemanager_get_video_file_list",
+        "filemanager_get_voice_file_list",
+        "filemanager_get_weixin_file_list",
+        "filemanager_move_file",
+        "filemanager_recovery_garbage_file",
+        "filemanager_recovery_garbage_files",
+        "filemanager_search_file"
+      ],
+      "version": "10056"
+    },
+    "com.stepos.logreport/.mcp.LogReportAbilityService": {
+      "tools": [
+        "start_record_log",
+        "stop_record_log"
+      ],
+      "version": "100007"
+    },
+    "com.stepos.media.gallery/com.stepos.gallery.baselib.mcp.GalleryMCPService": {
+      "tools": [
+        "gallery_add_picture_filter",
+        "gallery_add_picture_mosaic",
+        "gallery_add_picture_text",
+        "gallery_add_picture_watermark",
+        "gallery_ai_erase_image",
+        "gallery_ai_extend_image",
+        "gallery_ai_style_image",
+        "gallery_aicut_intelligent_search",
+        "gallery_compress_media",
+        "gallery_copy_files_to_album",
+        "gallery_copy_media",
+        "gallery_create_album",
+        "gallery_edit_picture_aspect_ratio",
+        "gallery_edit_picture_brightness",
+        "gallery_edit_picture_degree",
+        "gallery_edit_picture_flip",
+        "gallery_edit_picture_paint",
+        "gallery_edit_picture_saturation",
+        "gallery_edit_picture_sharpen",
+        "gallery_edit_picture_temperature",
+        "gallery_favorite_media",
+        "gallery_get_latest_media",
+        "gallery_get_local_stickers",
+        "gallery_get_media_by_time_range",
+        "gallery_get_photo_info",
+        "gallery_get_sticker_columns",
+        "gallery_get_stickers",
+        "gallery_get_style_templates",
+        "gallery_get_trash_media_list",
+        "gallery_get_video_info",
+        "gallery_hide_album",
+        "gallery_hide_media",
+        "gallery_intelligent_search",
+        "gallery_local_search",
+        "gallery_move_media_to_album",
+        "gallery_move_to_folder",
+        "gallery_open_hidden_album",
+        "gallery_open_picture_editor",
+        "gallery_open_private_album",
+        "gallery_open_trash_bin",
+        "gallery_open_video_editor",
+        "gallery_open_video_player",
+        "gallery_reduce_picture_resolution",
+        "gallery_rename_album",
+        "gallery_rename_media",
+        "gallery_restore_media_from_trash",
+        "gallery_select_media_file_card",
+        "gallery_set_album_cover",
+        "gallery_share_media",
+        "gallery_unhide_media"
+      ],
+      "version": "100023"
+    },
+    "com.stepos.net.search/.server.SearchManagerMcpService": {
+      "tools": [
+        "search_open",
+        "search_setting"
+      ],
+      "version": "10006"
+    },
+    "com.stepos.safe/com.stepos.mcp.service.AbilityService": {
+      "tools": [
+        "security_center_acceleration_execute",
+        "security_center_acceleration_shortcut_enable",
+        "security_center_enable_function",
+        "security_center_into_practicaltools_page",
+        "security_center_lock_screen_shortcut_enable",
+        "security_center_network_pay_enable",
+        "security_center_open_main",
+        "security_center_pay_enable",
+        "security_center_safe_scan_shortcut_enable",
+        "security_center_usb_install_enable",
+        "security_manager_into_virus_page",
+        "security_manager_open_harassment_interception"
+      ],
+      "version": "10063"
+    },
+    "com.stepos.safebox/com.stepos.mcp.service.AbilityService": {
+      "tools": [
+        "security_safebox_auto_fill",
+        "security_safebox_open"
+      ],
+      "version": "10008"
+    },
+    "com.stepos.secureservice/com.stepos.mcp.service.AbilityService": {
+      "tools": [
+        "security_service_get_uuid",
+        "security_service_open_oaid_settings"
+      ],
+      "version": "10031"
+    },
+    "com.stepos.systemuiex/.mcp.ScreenMCPService": {
+      "tools": [
+        "screen_capture_record",
+        "screen_capture_screenshot",
+        "screen_capture_stop_record",
+        "screen_capture_take_long_screenshot"
+      ],
+      "version": "10008"
+    },
+    "com.stepos.xmscore/.mcpserver.XMSMCPService": {
+      "tools": [
+        "get_current_location"
+      ],
+      "version": "10008"
+    },
+    "com.stepx.companion.app/.NativeMcpService": {
+      "tools": [
+        "stepx_desktop_work",
+        "stepx_expansion",
+        "stepx_gui_agent",
+        "stepx_gui_control"
+      ],
+      "version": "51"
+    }
+  }
+}

@@ -487,9 +487,9 @@ impl Companion {
             ],
             Some(ToolPage::McpHub) => vec![self.button_icon(
                 "mcp-hdr-refresh",
-                "刷新服务状态",
+                "刷新能力目录",
                 UiIcon::Refresh,
-                Action::BackScreen(BackScreenAction::InspectStepOsSuite),
+                Action::McpDirectory(crate::ui::mcp_directory_view::Command::Refresh),
                 Btn::Secondary,
             )],
             Some(ToolPage::AiSafety) => vec![
@@ -684,18 +684,7 @@ impl Companion {
                     "跨端秒传".into()
                 },
             ),
-            ToolPage::McpHub => {
-                let suite = &self.back_screen.stepos_suite;
-                let discovered = suite.mcp_services.iter().filter(|s| s.discovered).count();
-                (
-                    "⚡",
-                    if suite.capability_evidence.mcp_directory_read == Some(true) {
-                        format!("已发现 {discovered} 项 · 调用待核验")
-                    } else {
-                        "服务目录待检测".into()
-                    },
-                )
-            }
+            ToolPage::McpHub => ("⚡", "手机能力目录、音乐与成长计划".into()),
             ToolPage::AiSafety => {
                 let suite = &self.back_screen.stepos_suite;
                 (
@@ -947,7 +936,7 @@ impl Companion {
             Some(ToolPage::Companion) => parts.push(self.companion_tool_page()),
             Some(ToolPage::Neo) => parts.push(self.neo_tool_page()),
             Some(ToolPage::Clipboard) => parts.push(self.clipboard_tool_page()),
-            Some(ToolPage::McpHub) => parts.push(self.mcp_hub_tool_page()),
+            Some(ToolPage::McpHub) => parts.push(self.phone_mcp_page()),
             Some(ToolPage::AiSafety) => parts.push(self.ai_safety_tool_page()),
             Some(ToolPage::Wellbeing) => parts.push(self.wellbeing_tool_page()),
             Some(_) if self.selected.is_none() => {}
@@ -2131,7 +2120,7 @@ impl Companion {
         } else if id.contains("TaskRobot") || id.contains("agentbus") {
             "wake_amoo_assistant"
         } else {
-            "open_aiengine"
+            ""
         }
     }
 
@@ -2187,11 +2176,11 @@ impl Companion {
         } else if id.contains("TaskRobot") || id.contains("agentbus") {
             "› 自动化任务编排"
         } else {
-            "› 打开 AI 引擎"
+            "暂无快捷操作"
         }
     }
 
-    fn mcp_hub_tool_page(&self) -> El {
+    pub(in crate::ui) fn mcp_hub_tool_page(&self) -> El {
         let p = self.p();
         let suite = &self.back_screen.stepos_suite;
         let directory_known = suite.capability_evidence.mcp_directory_read == Some(true);
@@ -2258,14 +2247,18 @@ impl Companion {
                         self.mono(&item.id, MICRO, p.text3),
                         self.between(
                             self.line("com.stepos.mcp.sdk.TOOLS_SERVICE", MICRO, p.text3),
-                            self.button(
-                                format!("mcp-srv-act-{}", item.id),
-                                act_label,
-                                Action::BackScreen(BackScreenAction::TriggerMcpQuickAction(
-                                    act_key.into(),
-                                )),
-                                Btn::Secondary,
-                            ),
+                            if act_key.is_empty() {
+                                self.line(act_label, CAPTION, p.text2)
+                            } else {
+                                self.button(
+                                    format!("mcp-srv-act-{}", item.id),
+                                    act_label,
+                                    Action::BackScreen(BackScreenAction::TriggerMcpQuickAction(
+                                        act_key.into(),
+                                    )),
+                                    Btn::Secondary,
+                                )
+                            },
                         ),
                     ],
                 ))
@@ -4369,11 +4362,11 @@ mod tests {
         // Verify fallback for unknown service ID
         assert_eq!(
             Companion::mcp_service_action_key("com.stepos.unknown/.Mcp"),
-            "open_aiengine"
+            ""
         );
         assert_eq!(
             Companion::mcp_service_action_label("com.stepos.unknown/.Mcp"),
-            "› 打开 AI 引擎"
+            "暂无快捷操作"
         );
     }
 
@@ -4623,7 +4616,7 @@ fn tool_card_blurb(tool: ToolPage) -> &'static str {
         ToolPage::Apk => "安装电脑上的 APK",
         ToolPage::Screen => "投屏与截图",
         ToolPage::Clipboard => "电脑与手机剪贴板同步",
-        ToolPage::McpHub => "系统服务状态与控制",
+        ToolPage::McpHub => "手机能力、音乐与成长计划",
         ToolPage::AiSafety => "端侧模型与权限管理",
         ToolPage::Wellbeing => "亮屏时长与使用统计",
         ToolPage::Services => "停用或恢复系统服务",

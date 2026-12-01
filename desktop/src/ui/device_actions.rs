@@ -100,7 +100,6 @@ impl Companion {
                 None
                 | Some(
                     ToolPage::Clipboard
-                    | ToolPage::McpHub
                     | ToolPage::AiSafety
                     | ToolPage::Wellbeing,
                 ) if !self.back_screen.stepos_suite.checked
