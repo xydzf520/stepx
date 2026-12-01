@@ -48,7 +48,7 @@ public final class PhoneAppStoreTest {
         PhoneAppStore.Catalog catalog = PhoneAppStore.parseCatalog(sampleCatalog(), "test");
 
         // Catalog parsing, detail preservation, invalid-row rejection and deduplication.
-        check(catalog.apps().size() == 3, "unsafe/zero-version/duplicate rows must be rejected, got " + catalog.apps().size());
+        check(catalog.apps().size() == 4, "unsafe/duplicate rows must be rejected while zero-version rows remain installable, got " + catalog.apps().size());
         check("test".equals(catalog.source), "catalog source is preserved");
         check(catalog.categories().size() == 2, "explicit categories are retained");
         check("media".equals(catalog.categories().get(0).id), "category rank ordering");
@@ -56,7 +56,9 @@ public final class PhoneAppStoreTest {
         PhoneAppStore.App notes = catalog.find("com.example.notes");
         PhoneAppStore.App player = catalog.find("player");
         PhoneAppStore.App clock = catalog.find("clock");
-        check(notes != null && player != null && clock != null, "find by package or id");
+        PhoneAppStore.App zero = catalog.find("zero");
+        check(notes != null && player != null && clock != null && zero != null, "find by package or id");
+        check(zero.versionCode == 0, "zero versionCode means unknown rather than invalid");
         check("支持 Markdown 和云同步".equals(notes.description), "JSON unicode escape parsing");
         check(notes.permissions.size() == 2 && "网络".equals(notes.permissions.get(0)), "detail permissions parsed");
         check(notes.hasChecksum() && notes.sizeBytes == 1048576 && notes.versionCode == 12, "detail integrity/version metadata");
@@ -70,7 +72,7 @@ public final class PhoneAppStoreTest {
         check(catalog.rankOf(notes) == 2 && catalog.rankOf(player) == 1, "rankOf");
 
         // Category filtering and case-insensitive multi-token search.
-        check(catalog.filter("tools", "").size() == 2, "tools category count");
+        check(catalog.filter("tools", "").size() == 3, "tools category count");
         check(catalog.filter("media", "").size() == 1, "media category count");
         check("com.example.notes".equals(catalog.filter("tools", "markdown").get(0).packageName), "search description");
         check("com.example.notes".equals(catalog.filter(PhoneAppStore.CATEGORY_ALL, "example markdown").get(0).packageName), "multi-token AND search");
@@ -137,6 +139,16 @@ public final class PhoneAppStoreTest {
         check(PhoneAppStore.resolveInstallState(notes, null, false, true) == PhoneAppStore.InstallState.FAILED, "failed install state");
         check(PhoneAppStore.resolveInstallState(notes, older, false, true) == PhoneAppStore.InstallState.FAILED, "failed update state");
         check(PhoneAppStore.resolveInstallState(notes, same, false, true) == PhoneAppStore.InstallState.INSTALLED, "stale failure does not hide successful current install");
+
+        // Session-install result helpers: cancellation stays a failure, and zero-version
+        // catalogs verify success by versionName instead of inventing a versionCode.
+        check(PhoneAppStore.installedMatches(notes, same), "successful install matches exact versionCode");
+        check(!PhoneAppStore.installedMatches(notes, older), "cancelled update does not match old version");
+        check(PhoneAppStore.installedMatches(zero, new PhoneAppStore.InstalledPackage(zero.packageName, "1.0", 77)), "zero-version success falls back to versionName");
+        check(!PhoneAppStore.installedMatches(zero, new PhoneAppStore.InstalledPackage(zero.packageName, "0.9", 77)), "zero-version old release is not success");
+        check(PhoneAppStore.installFailureText(android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED, null).contains("已取消"), "cancelled install message");
+        check(PhoneAppStore.installFailureText(android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT, null).contains("冲突"), "conflicting signature/message");
+        check(PhoneAppStore.installFailureText(android.content.pm.PackageInstaller.STATUS_FAILURE_STORAGE, null).contains("存储"), "storage failure message");
 
         // Button presentation for install/open/update/wait/retry.
         PhoneAppStore.ButtonState install = PhoneAppStore.buttonForState(PhoneAppStore.InstallState.NOT_INSTALLED);

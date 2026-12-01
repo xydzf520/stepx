@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage audited 0.2.187 outputs and atomically publish their verified draft."""
+"""Stage audited 0.2.188 outputs and atomically publish their verified draft."""
 import argparse
 import hashlib
 import json
@@ -14,18 +14,18 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 REPO = "xydzf520/stepx"
-VERSION = "0.2.187"
+VERSION = "0.2.188"
 TAG = "v" + VERSION
 BRANCH = "codex/release-" + VERSION
-TITLE = "StepX Companion 0.2.187 · 壁纸库、Google Play 与手机 MCP"
+TITLE = "StepX Companion 0.2.188 · 手机应用目录与安装确认修复"
 PREFIX = "StepX-Companion-" + VERSION
 PLATFORMS = {"linux-x86_64": ".tar.gz", "macos-arm64": ".zip", "macos-x86_64": ".zip", "windows-x86_64": ".zip"}
 MATERIALS = {
     "desktop/assets/stepx-companion.apk": PREFIX + "-android.apk",
-    "docs/releases/0.2.187/update.mp4": PREFIX + "-update.mp4",
-    "docs/releases/0.2.187/wechat.txt": PREFIX + "-wechat.txt",
+    "docs/releases/0.2.188/update.mp4": PREFIX + "-update.mp4",
+    "docs/releases/0.2.188/wechat.txt": PREFIX + "-wechat.txt",
 }
-NOTES = "docs/releases/0.2.187/release.md"
+NOTES = "docs/releases/0.2.188/release.md"
 CHECKSUMS = "SHA256SUMS.txt"
 MARKER = f"<!-- StepX verified release {TAG} -->"
 OUT_DIR = Path("dist-publication")
@@ -78,17 +78,17 @@ def verify_source():
         require(name in files and p.is_file() and not p.is_symlink() and 0 < p.stat().st_size < 2**31,
                 f"release input missing, untracked, linked, empty or oversized: {name}")
     probe = json.loads(output("ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height:format=duration:format_tags",
-                              "-of", "json", "docs/releases/0.2.187/update.mp4"))
+                              "-of", "json", "docs/releases/0.2.188/update.mp4"))
     require(any(s.get("codec_type") == "video" and s.get("codec_name") == "h264" for s in probe["streams"])
             and any(s.get("codec_type") == "audio" and s.get("codec_name") == "aac" for s in probe["streams"])
             and float(probe["format"]["duration"]) > 5, "group video must be playable H.264 with AAC audio")
     tags = probe["format"].get("tags", {})
     require(not any("location" in key.lower() for key in tags), "group video contains location metadata")
     public_copy(json.dumps(tags, ensure_ascii=False))
-    for name in [NOTES, "docs/releases/0.2.187/wechat.txt"]:
+    for name in [NOTES, "docs/releases/0.2.188/wechat.txt"]:
         body = Path(name).read_text(encoding="utf-8")
         public_copy(body)
-        require(VERSION in body and len(body.strip()) > 40, f"missing 0.2.187 user-facing copy in {name}")
+        require(VERSION in body and len(body.strip()) > 40, f"missing 0.2.188 user-facing copy in {name}")
 
 
 def matrix_payloads():

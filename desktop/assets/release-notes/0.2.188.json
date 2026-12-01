@@ -1,0 +1,130 @@
+{
+  "version": "0.2.188",
+  "baseline": "0.2.187",
+  "baseline_url": "https://github.com/xydzf520/stepx/releases/tag/v0.2.187",
+  "date": "2026-12-01",
+  "title": "手机应用目录与安装确认修复",
+  "summary": "应用能搜到，安装结果能看清。",
+  "captured_from": "手机伴侣 0.1.52，Android 16 模拟器",
+  "highlights": [
+    {
+      "id": "highlight-catalog-versions",
+      "category": "phone-tools",
+      "title": "搜到之前缺失的应用",
+      "summary": "同一份目录可见条目从 38 项恢复到 82 项。",
+      "image": "release-notes/phone.png",
+      "image_alt": "手机上搜索 ZArchiver 的结果",
+      "caption": "手机上搜索 ZArchiver 的结果",
+      "action_label": "查看详情"
+    },
+    {
+      "id": "highlight-system-confirmation",
+      "category": "phone-tools",
+      "title": "由系统确认安装",
+      "summary": "文件准备好后，Android 会让你决定是否安装。",
+      "image": "release-notes/agent.png",
+      "image_alt": "Android 系统安装确认窗口",
+      "caption": "Android 系统安装确认窗口",
+      "action_label": "查看详情"
+    },
+    {
+      "id": "highlight-install-result",
+      "category": "phone-tools",
+      "title": "取消后可以重试",
+      "summary": "返回应用列表，查看原因并重试。安装成功后会显示「打开」。",
+      "image": "release-notes/tools.png",
+      "image_alt": "取消安装后列表中的重试按钮",
+      "caption": "取消安装后列表中的重试按钮",
+      "action_label": "查看详情"
+    }
+  ],
+  "video": {
+    "title": "从应用列表到安装完成",
+    "summary": "在手机上搜索、确认安装、取消重试和查看结果。",
+    "duration_seconds": 25,
+    "captured_from": "Android 16 模拟器，手机 StepX 伴侣 0.1.52",
+    "poster": "release-notes/phone.png",
+    "caption": "系统确认界面随手机系统而异。",
+    "file": "release-notes/tour.mp4",
+    "native_file": "release-notes/tour.h264",
+    "fps": 12,
+    "frame_count": 292,
+    "chapters": [
+      {
+        "second": 0,
+        "frame": 0,
+        "title": "搜索应用"
+      },
+      {
+        "second": 5,
+        "frame": 60,
+        "title": "系统确认"
+      },
+      {
+        "second": 11,
+        "frame": 137,
+        "title": "取消后重试"
+      },
+      {
+        "second": 17,
+        "frame": 204,
+        "title": "安装后打开"
+      }
+    ]
+  },
+  "categories": [
+    {
+      "id": "phone-tools",
+      "title": "手机伴侣的应用安装",
+      "outcome": "从搜索到安装完成，在手机上操作。",
+      "image": "release-notes/phone.png",
+      "features": [
+        {
+          "id": "catalog-versions",
+          "title": "搜到之前缺失的应用",
+          "benefit": "同一份目录可见条目从 38 项恢复到 82 项。",
+          "destination": "tools",
+          "versions": [
+            "0.2.188"
+          ],
+          "details": [
+            "即使数字版本号为 0，安装前也会核对 APK 的包名和版本名称。"
+          ],
+          "kind": "改进",
+          "condition": "手机 StepX 伴侣 0.1.52 或更高版本。"
+        },
+        {
+          "id": "system-confirmation",
+          "title": "由系统确认安装",
+          "benefit": "文件准备好后，Android 会让你决定是否安装。",
+          "destination": "tools",
+          "versions": [
+            "0.2.188"
+          ],
+          "details": [
+            "安装包在后台写入系统安装会话。"
+          ],
+          "kind": "改进",
+          "condition": "手机 StepX 伴侣 0.1.52 或更高版本。"
+        },
+        {
+          "id": "install-result",
+          "title": "取消后可以重试",
+          "benefit": "返回应用列表，查看原因并重试。安装成功后会显示「打开」。",
+          "destination": "tools",
+          "versions": [
+            "0.2.188"
+          ],
+          "details": [
+            "成功时重新核对手机里的版本，旧版本仍在也不会误报本次更新成功。"
+          ],
+          "kind": "改进",
+          "condition": "手机 StepX 伴侣 0.1.52 或更高版本。"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    "升级桌面端后，手机也需更新伴侣。安装第三方应用需要用户允许并在系统界面确认。"
+  ]
+}

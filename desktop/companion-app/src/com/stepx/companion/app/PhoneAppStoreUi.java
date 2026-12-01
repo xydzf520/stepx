@@ -2,6 +2,7 @@ package com.stepx.companion.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.text.Editable;
@@ -70,6 +71,16 @@ final class PhoneAppStoreUi {
         store.refreshInstalledStates();
         render();
     }
+
+    boolean handleInstallResult(Intent intent) {
+        boolean handled = store.handleInstallResult(intent);
+        if (handled) {
+            store.refreshInstalledStates();
+            render();
+        }
+        return handled;
+    }
+
 
     void close() {
         store.close();

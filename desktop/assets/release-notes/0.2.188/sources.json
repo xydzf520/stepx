@@ -1,0 +1,11 @@
+{
+  "captured_from": [
+    "Android 16 测试模拟器；手机 StepX 伴侣 0.1.52（53）"
+  ],
+  "images": {
+    "phone.png": "手机上搜索 ZArchiver 的结果",
+    "agent.png": "Android 系统安装确认窗口",
+    "tools.png": "取消安装后列表中的重试按钮"
+  },
+  "video": "使用同一次安装、取消与重试的实际界面截图剪辑，附中文解说。"
+}

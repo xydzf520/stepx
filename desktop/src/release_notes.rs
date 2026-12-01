@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn bundled_story_has_real_decodable_bounded_images() {
         let notes = ReleaseNotes::parse(MANIFEST).unwrap();
-        assert_eq!(notes.baseline, "0.2.184");
+        assert_eq!(notes.baseline, "0.2.187");
         assert!(history()
             .first()
             .unwrap()
@@ -336,9 +336,9 @@ mod tests {
         let feature_ids: HashSet<_> = notes.categories.iter()
             .flat_map(|category| category.features.iter().map(|feature| feature.id.as_str()))
             .collect();
-        assert!(feature_ids.contains("wallpapers"));
-        assert!(feature_ids.contains("play"));
-        assert!(feature_ids.contains("mcp-directory"));
+        assert!(feature_ids.contains("catalog-versions"));
+        assert!(feature_ids.contains("system-confirmation"));
+        assert!(feature_ids.contains("install-result"));
         for item in &notes.categories {
             assert!(image_asset(&item.image).is_some());
         }

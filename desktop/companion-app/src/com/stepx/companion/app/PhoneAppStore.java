@@ -1,15 +1,12 @@
 package com.stepx.companion.app;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.ClipData;
-import android.content.ContentResolver;
-import android.content.ContentValues;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -18,7 +15,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.provider.Settings;
 
 import java.io.ByteArrayOutputStream;
@@ -95,6 +91,11 @@ import javax.net.ssl.HttpsURLConnection;
 public final class PhoneAppStore {
     public static final String CATEGORY_ALL = "all";
     public static final String APK_MIME = "application/vnd.android.package-archive";
+    public static final String ACTION_INSTALL_RESULT = "com.stepx.companion.app.STORE_INSTALL_RESULT";
+    public static final String EXTRA_INSTALL_PACKAGE = "com.stepx.companion.app.extra.INSTALL_PACKAGE";
+    static final String RESULT_COMPONENT = "com.stepx.companion.app.StoreInstallResult";
+    public static final String EXTRA_INSTALL_NAME = "com.stepx.companion.app.extra.INSTALL_NAME";
+    public static final String EXTRA_INSTALL_SESSION_ID = "com.stepx.companion.app.extra.INSTALL_SESSION_ID";
     public static final int MAX_CATALOG_CHARS = 1024 * 1024;
     public static final int MAX_ICON_BYTES = 2 * 1024 * 1024;
     public static final long MAX_APK_BYTES = 512L * 1024L * 1024L;
@@ -185,7 +186,7 @@ public final class PhoneAppStore {
             iconUrl = clean(iconUrl, MAX_URL_CHARS);
             sha256 = clean(sha256, 64).toLowerCase(Locale.ROOT);
             if (!isValidPackageName(packageName)) throw new IllegalArgumentException("包名无效");
-            if (versionName.isEmpty() || versionCode <= 0) throw new IllegalArgumentException("版本无效");
+            if (versionName.isEmpty() || versionCode < 0) throw new IllegalArgumentException("版本无效");
             if (!isSafeHttpsUrl(downloadUrl)) throw new IllegalArgumentException("下载地址不安全");
             if (!iconUrl.isEmpty() && !isSafeHttpsUrl(iconUrl)) throw new IllegalArgumentException("图标地址不安全");
             if (!sha256.isEmpty() && !sha256.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("SHA-256 无效");
@@ -456,7 +457,9 @@ public final class PhoneAppStore {
         for (Map.Entry<String, Operation> row : operations.entrySet()) {
             Operation operation = row.getValue();
             if (operation == null) continue;
-            if (next.containsKey(row.getKey())) {
+            App catalogApp = catalog.find(row.getKey());
+            InstalledPackage current = next.get(row.getKey());
+            if (catalogApp != null && installedMatches(catalogApp, current)) {
                 operations.remove(row.getKey(), operation);
             } else if (operation.active && now - operation.startedAt > INSTALLING_TIMEOUT_MS) {
                 operation.active = false;
@@ -527,21 +530,9 @@ public final class PhoneAppStore {
                         throw new StoreException(installPermissionMessage());
                     }
                     apk = downloadAndVerify(app);
-                    final DownloadedApk ready = apk;
-                    main.post(new Runnable() {
-                        @Override public void run() {
-                            try {
-                                launchSystemInstaller(app, ready.file);
-                                operation.message = "等待系统安装确认";
-                                notifyInstall(listener, app, InstallState.INSTALLING, operation.message);
-                            } catch (Exception error) {
-                                operation.active = false;
-                                operation.failed = true;
-                                operation.message = error.getMessage() == null ? "无法打开系统安装器" : error.getMessage();
-                                notifyInstall(listener, app, InstallState.FAILED, operation.message);
-                            }
-                        }
-                    });
+                    operation.message = "正在准备系统安装确认";
+                    notifyInstall(listener, app, InstallState.INSTALLING, operation.message);
+                    commitSessionInstaller(app, apk.file);
                 } catch (final Exception error) {
                     if (apk != null) apk.file.delete();
                     operation.active = false;
@@ -555,6 +546,69 @@ public final class PhoneAppStore {
                 }
             }
         });
+    }
+
+    /**
+     * Applies a PackageInstaller status delivered to MainActivity.  Success is
+     * accepted only after PackageManager confirms the catalog version is present;
+     * merely having an older package installed is never treated as a successful update.
+     */
+    public boolean handleInstallResult(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_RESULT.equals(intent.getAction())) return false;
+        String packageName = clean(intent.getStringExtra(EXTRA_INSTALL_PACKAGE), 256);
+        if (!isValidPackageName(packageName)) return true;
+        App app = catalog.find(packageName);
+        if (app == null) return true;
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Integer.MIN_VALUE);
+        Operation operation = operations.get(packageName);
+        if (operation == null) {
+            operation = new Operation();
+            operations.put(packageName, operation);
+        }
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            operation.active = true;
+            operation.failed = false;
+            operation.message = "等待你在系统安装器中确认";
+            return true;
+        }
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            refreshInstalledStates();
+            InstalledPackage current = installedPackage(packageName);
+            if (installedMatches(app, current)) {
+                operations.remove(packageName, operation);
+            } else {
+                operation.active = false;
+                operation.failed = true;
+                operation.message = "系统返回成功，但手机中的应用版本未更新到目录版本";
+            }
+            return true;
+        }
+        if (status == Integer.MIN_VALUE) return true;
+        operation.active = false;
+        operation.failed = true;
+        operation.message = installFailureText(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+        return true;
+    }
+
+    static boolean installedMatches(App app, InstalledPackage installed) {
+        if (app == null || installed == null || !app.packageName.equals(installed.packageName)) return false;
+        if (app.versionCode > 0 && installed.versionCode > 0) return installed.versionCode >= app.versionCode;
+        return compareVersions(installed.versionName, app.versionName) >= 0;
+    }
+
+    static String installFailureText(int status, String platformMessage) {
+        String text;
+        if (status == PackageInstaller.STATUS_FAILURE_ABORTED) text = "已取消安装";
+        else if (status == PackageInstaller.STATUS_FAILURE_BLOCKED) text = "系统策略阻止了安装";
+        else if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) text = "与已安装应用签名或版本冲突";
+        else if (status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) text = "应用与这台手机不兼容";
+        else if (status == PackageInstaller.STATUS_FAILURE_INVALID) text = "安装包无效";
+        else if (status == PackageInstaller.STATUS_FAILURE_STORAGE) text = "手机存储空间不足或存储状态异常";
+        else if (status == PackageInstaller.STATUS_FAILURE_TIMEOUT) text = "系统安装确认超时";
+        else text = "系统安装失败";
+        String detail = clean(platformMessage, 180);
+        if (!detail.isEmpty() && !detail.equals(text)) text += "：" + detail;
+        return text;
     }
 
     /** Allows an integrator to clear a stale local installing/failure marker; it never cancels a system dialog. */
@@ -972,7 +1026,7 @@ public final class PhoneAppStore {
             throw new IOException("APK 包名与目录不符");
         }
         long actualCode = info.getLongVersionCode();
-        if (actualCode != app.versionCode) {
+        if (app.versionCode > 0 && actualCode != app.versionCode) {
             destination.delete();
             throw new IOException("APK 版本号与目录不符");
         }
@@ -987,7 +1041,7 @@ public final class PhoneAppStore {
 
     private static void validateDownloadMetadata(App app) throws IOException {
         if (!isValidPackageName(app.packageName)) throw new IOException("目录包名无效");
-        if (app.versionName.isEmpty() || app.versionCode <= 0) throw new IOException("目录版本无效");
+        if (app.versionName.isEmpty() || app.versionCode < 0) throw new IOException("目录版本无效");
         if (!isSafeHttpsUrl(app.downloadUrl)) throw new IOException("下载地址必须是安全的 HTTPS URL");
         if (app.sizeBytes < 0 || app.sizeBytes > MAX_APK_BYTES) throw new IOException("目录声明的 APK 大小超出限制");
     }
@@ -1049,94 +1103,65 @@ public final class PhoneAppStore {
         for (int i = 8; i < apks.size(); i++) apks.get(i).delete();
     }
 
-    /** Copies the verified APK into a user-visible Download entry and opens the system package installer. */
-    private void launchSystemInstaller(App app, File apk) throws Exception {
+    /**
+     * Commits the verified APK through Android's session package installer.  This
+     * intentionally does not resolve or start third-party installer activities:
+     * querying every potential handler is both over-broad and, on some multi-user
+     * ROMs, triggers cross-user installer code that throws MANAGE_USERS errors.
+     */
+    private void commitSessionInstaller(App app, File apk) throws Exception {
         if (!canRequestPackageInstalls()) throw new StoreException(installPermissionMessage());
-        Uri content = publishApkToDownloads(app, apk);
-        Intent intent = buildInstallIntent(Intent.ACTION_INSTALL_PACKAGE, app, content);
-        if (context.getPackageManager().queryIntentActivities(intent, 0).isEmpty()) {
-            intent = buildInstallIntent(Intent.ACTION_VIEW, app, content);
-        }
-        List<ResolveInfo> handlers = context.getPackageManager().queryIntentActivities(intent, 0);
-        if (handlers.isEmpty()) throw new StoreException("手机没有可用的系统安装器");
-        for (ResolveInfo handler : handlers) {
-            if (handler.activityInfo != null) {
-                try {
-                    context.grantUriPermission(handler.activityInfo.packageName, content, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (Exception ignored) {
-                    // The intent flag/ClipData grant is sufficient on installers which do not accept explicit grants.
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(app.packageName);
+        params.setSize(apk.length());
+        int sessionId = installer.createSession(params);
+        PackageInstaller.Session session = null;
+        try {
+            session = installer.openSession(sessionId);
+            OutputStream output = null;
+            InputStream input = null;
+            try {
+                output = session.openWrite("base.apk", 0, apk.length());
+                input = new FileInputStream(apk);
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.flush();
+                session.fsync(output);
+                output.close();
+                output = null;
+                input.close();
+                input = null;
+            } finally {
+                if (output != null) {
+                    try { output.close(); } catch (Exception ignored) {}
+                }
+                if (input != null) {
+                    try { input.close(); } catch (Exception ignored) {}
                 }
             }
-        }
-        try {
-            context.startActivity(intent);
-        } catch (ActivityNotFoundException error) {
-            throw new StoreException("无法打开系统安装器", error);
-        }
-    }
-
-    private Intent buildInstallIntent(String action, App app, Uri content) {
-        Intent intent = new Intent(action);
-        intent.setDataAndType(content, APK_MIME);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        intent.setClipData(ClipData.newRawUri(app.name, content));
-        intent.putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, context.getPackageName());
-        intent.putExtra(Intent.EXTRA_ORIGINATING_URI, Uri.parse(app.downloadUrl));
-        intent.putExtra(Intent.EXTRA_REFERRER, Uri.parse("android-app://" + context.getPackageName()));
-        return intent;
-    }
-
-    private Uri publishApkToDownloads(App app, File apk) throws IOException {
-        ContentResolver resolver = context.getContentResolver();
-        String displayName = safeFileName(app.name) + "-" + app.versionName + ".apk";
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
-        values.put(MediaStore.Downloads.MIME_TYPE, APK_MIME);
-        values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/StepX/");
-        values.put(MediaStore.Downloads.IS_PENDING, 1);
-        Uri item;
-        try {
-            item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        } catch (Exception error) {
-            throw new IOException("无法准备系统安装文件", error);
-        }
-        if (item == null) throw new IOException("系统下载目录不可用");
-        OutputStream output = null;
-        InputStream input = null;
-        try {
-            output = resolver.openOutputStream(item, "w");
-            if (output == null) throw new IOException("无法写入系统下载目录");
-            input = new FileInputStream(apk);
-            byte[] buffer = new byte[32768];
-            int count;
-            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            output.close();
-            output = null;
-            input.close();
-            input = null;
-            ContentValues complete = new ContentValues();
-            complete.put(MediaStore.Downloads.IS_PENDING, 0);
-            resolver.update(item, complete, null, null);
-            return item;
+            Intent result = new Intent(ACTION_INSTALL_RESULT);
+            result.setClassName(context, RESULT_COMPONENT);
+            result.putExtra(EXTRA_INSTALL_PACKAGE, app.packageName);
+            result.putExtra(EXTRA_INSTALL_NAME, app.name);
+            result.putExtra(EXTRA_INSTALL_SESSION_ID, sessionId);
+            result.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pending = PendingIntent.getActivity(context, sessionId, result, flags);
+            session.commit(pending.getIntentSender());
         } catch (Exception error) {
             try {
-                resolver.delete(item, null, null);
+                installer.abandonSession(sessionId);
             } catch (Exception ignored) {
             }
-            if (error instanceof IOException) throw (IOException) error;
-            throw new IOException("写入系统安装文件失败", error);
+            if (error instanceof StoreException) throw error;
+            throw new StoreException(error.getMessage() == null ? "无法启动系统安装会话" : error.getMessage(), error);
         } finally {
-            if (output != null) {
-                try {
-                    output.close();
-                } catch (Exception ignored) {
-                }
-            }
-            if (input != null) {
-                try {
-                    input.close();
-                } catch (Exception ignored) {
-                }
+            if (session != null) {
+                try { session.close(); } catch (Exception ignored) {}
             }
         }
     }

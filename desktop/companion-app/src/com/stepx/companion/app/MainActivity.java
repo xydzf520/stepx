@@ -3,6 +3,7 @@ package com.stepx.companion.app;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -56,7 +57,7 @@ public final class MainActivity extends Activity {
         header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.setPadding(dp(12),dp(4),dp(16),dp(4));header.setMinimumHeight(dp(56));header.setBackgroundColor(Color.WHITE);root.addView(header);
         content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));navigation=new LinearLayout(this);navigation.setPadding(dp(12),dp(6),dp(12),dp(6));navigation.setBackgroundColor(Color.WHITE);root.addView(navigation,new LinearLayout.LayoutParams(-1,dp(64)));setContentView(root);root.requestApplyInsets();
         getWindow().getInsetsController().setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-        AutoConnectService.resume(this);showTab(tab);
+        AutoConnectService.resume(this);showTab(tab);handleStoreInstallIntent(getIntent());
     }
     private void showTab(int next){
         endLoading();CompanionMotion.stop(content);rememberDraft();hostSurface(false);if(next>=4&&tab<4)detailOrigin=tab;if(next==8&&tab!=8)historyOrigin=tab;if(next==4&&tab!=4)connectionOrigin=tab;tab=next;pageGeneration++;content.removeAllViews();navigation.removeAllViews();linkTitle=linkHint=connectionFoot=transferHint=amooState=gameState=notice=null;guiState=taskReadiness=taskBadge=taskMetrics=taskGoal=homeStatus=homeComputer=homeHint=homeTask=homeWork=null;guiStart=guiPause=guiResume=guiStop=taskDetails=homeScan=connScan=null;taskInput=null;taskSteps=taskHistory=taskDock=composeCard=liveCard=null;pageScroll=null;send=null;amooSwitch=null;transferList=null;historyTitle=null;permissionLabels.clear();lastListing=lastTaskRender=lastHistoryRender="";
@@ -401,6 +402,22 @@ public final class MainActivity extends Activity {
     }
     private void finishFiles(String message){ui.post(()->{busy=false;if(destroyed)return;refresh();if(notice!=null)notice.setText(message);else toast(message);lastListing="";loadTransfers();});}
     private void toast(String message){if(!destroyed)Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void handleStoreInstallIntent(Intent intent){
+        if (intent == null || !PhoneAppStore.ACTION_INSTALL_RESULT.equals(intent.getAction())
+                || intent.getComponent() == null
+                || !PhoneAppStore.RESULT_COMPONENT.equals(intent.getComponent().getClassName())) return;
+        int status=intent.getIntExtra(PackageInstaller.EXTRA_STATUS,Integer.MIN_VALUE);
+        if(status==PackageInstaller.STATUS_PENDING_USER_ACTION){
+            Intent confirm=(Intent)intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if(confirm!=null){
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try{startActivity(confirm);}catch(Exception e){toast("无法打开系统安装确认："+e.getMessage());}
+            }
+        }
+        if(appStoreUi!=null)appStoreUi.handleInstallResult(intent);
+        setIntent(new Intent());
+    }
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);handleStoreInstallIntent(intent);}
     @Override public void onBackPressed(){if(tab>=4)backFromDetail();else if(tab!=0)showTab(0);else super.onBackPressed();}
     private final Runnable tick=new Runnable(){public void run(){if(resumed){refresh();ui.postDelayed(this,2000);}}};
     @Override protected void onResume(){super.onResume();resumed=true;AutoConnectService.resume(this);if(tab==0&&appStoreUi!=null)appStoreUi.refresh();ui.removeCallbacks(tick);ui.post(tick);}

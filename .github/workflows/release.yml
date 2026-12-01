@@ -1,13 +1,13 @@
-name: StepX 0.2.187 · build and publish
+name: StepX 0.2.188 · build and publish
 on:
   push:
-    branches: [codex/release-0.2.187]
+    branches: [codex/release-0.2.188]
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: stepx-public-0.2.187
+  group: stepx-public-0.2.188
   cancel-in-progress: false
 env:
   PYTHONUTF8: '1'
@@ -17,7 +17,7 @@ env:
 
 jobs:
   inputs:
-    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.187'
+    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.188'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -99,6 +99,16 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=2 update
           sudo apt-get -o Acquire::Retries=2 install -y pkg-config clang libclang-dev libssl-dev libfontconfig1-dev libfreetype6-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xkb-dev libasound2-dev libgtk-3-dev libwayland-dev libvulkan-dev libudev-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev libdbus-1-dev
+      - name: Test phone app catalog and installer results
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sdkmanager "platforms;android-36" > /dev/null
+          android_jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          classes="$RUNNER_TEMP/store-tests"
+          mkdir -p "$classes"
+          javac -encoding UTF-8 -cp "$android_jar" -d "$classes" desktop/companion-app/src/com/stepx/companion/app/PhoneAppStore.java desktop/companion-app/tests/PhoneAppStoreTest.java
+          java -cp "$classes:$android_jar" com.stepx.companion.app.PhoneAppStoreTest
       - name: Windows libclang
         if: runner.os == 'Windows'
         shell: pwsh
@@ -121,7 +131,7 @@ jobs:
         run: |
           binary=desktop/target/release/stepx-companion
           if [[ "$RUNNER_OS" == Windows ]]; then binary="${binary}.exe"; fi
-          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.187 --dist dist
+          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.188 --dist dist
       - uses: actions/upload-artifact@v4
         with:
           name: public-${{ matrix.platform }}
@@ -131,7 +141,7 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Verify release assets and publish 0.2.187
+    name: Verify release assets and publish 0.2.188
     needs: [inputs, build]
     permissions:
       contents: write

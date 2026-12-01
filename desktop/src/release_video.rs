@@ -8,7 +8,7 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 pub const FPS: u32 = 12;
-pub const FRAME_COUNT: u32 = 653;
+pub const FRAME_COUNT: u32 = 292;
 pub const FRAME_WIDTH: usize = 576;
 pub const FRAME_HEIGHT: usize = 768;
 pub const FRAME_ASSET: &str = "stepx-release-video-frame";

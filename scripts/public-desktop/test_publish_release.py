@@ -166,7 +166,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.git.latest["id"], 1)
 
     def test_newer_release_keeps_existing_latest(self):
-        self.git.latest = {"tag_name": "v0.2.188", "id": 4}
+        major, minor, patch = map(int, release.VERSION.split("."))
+        self.git.latest = {"tag_name": f"v{major}.{minor}.{patch + 1}", "id": 4}
         with self.assertRaisesRegex(ValueError, "newer"):
             self.publish()
         self.assertTrue(self.git.item["draft"])
