@@ -1,13 +1,13 @@
-name: StepX 0.2.186 · build and publish
+name: StepX 0.2.187 · build and publish
 on:
   push:
-    branches: [codex/release-0.2.186]
+    branches: [codex/release-0.2.187]
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: stepx-public-0.2.186
+  group: stepx-public-0.2.187
   cancel-in-progress: false
 env:
   PYTHONUTF8: '1'
@@ -17,7 +17,7 @@ env:
 
 jobs:
   inputs:
-    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.186'
+    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.187'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -35,9 +35,9 @@ jobs:
             sudo apt-get -o Acquire::Retries=2 install -y ffmpeg
           fi
       - name: Check version, public source tree, community copy and playable media
-        run: python scripts/public-desktop/publish_186.py check
+        run: python scripts/public-desktop/publish_release.py check
       - name: Exercise publication guards offline
-        run: python -m unittest discover -s scripts/public-desktop -p test_publish_186.py -v
+        run: python -m unittest discover -s scripts/public-desktop -p test_publish_release.py -v
       - name: Exercise ordinary Play installation and inspection offline
         run: python -m unittest discover -s scripts -p test_play_store.py -v
 
@@ -109,6 +109,11 @@ jobs:
         run: |
           cargo test --release --locked --manifest-path desktop/Cargo.toml --lib wallpaper -- --test-threads=1
           cargo test --release --locked --manifest-path desktop/Cargo.toml --bin stepx-companion wallpaper -- --test-threads=1
+      - name: Check phone capability discovery, entry points and embedded release notes
+        run: |
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib mcp_directory
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib release_notes
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --bin stepx-companion mcp_directory_normal_entry
       - name: Build desktop executable
         run: cargo build --release --locked --bin stepx-companion --manifest-path desktop/Cargo.toml
       - name: Audit public resources, verify signatures and smoke-test native package
@@ -116,7 +121,7 @@ jobs:
         run: |
           binary=desktop/target/release/stepx-companion
           if [[ "$RUNNER_OS" == Windows ]]; then binary="${binary}.exe"; fi
-          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.186 --dist dist
+          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.187 --dist dist
       - uses: actions/upload-artifact@v4
         with:
           name: public-${{ matrix.platform }}
@@ -126,7 +131,7 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Verify release assets and publish 0.2.186
+    name: Verify release assets and publish 0.2.187
     needs: [inputs, build]
     permissions:
       contents: write
@@ -152,8 +157,8 @@ jobs:
             sudo apt-get -o Acquire::Retries=2 install -y ffmpeg
           fi
       - name: Verify all platform receipts and stage exact public assets
-        run: python scripts/public-desktop/publish_186.py stage --artifacts native-artifacts
+        run: python scripts/public-desktop/publish_release.py stage --artifacts native-artifacts
       - name: Create draft, verify server-side SHA-256, then publish latest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/public-desktop/publish_186.py publish
+        run: python scripts/public-desktop/publish_release.py publish

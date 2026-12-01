@@ -4,14 +4,14 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import publish_186 as release
+import publish_release as release
 
 
 class GithubFixture:
     def __init__(self):
         self.item = None
         self.assets = {}
-        self.previous = {"tag_name": "v0.2.184", "id": 1}
+        self.previous = {"tag_name": "v0.2.186", "id": 1}
         self.refs = []
         self.mutations = []
         self.ref_exists = False
@@ -91,7 +91,7 @@ class ReleaseTests(unittest.TestCase):
                 release.public_tree(["scripts/play_store.py", path])
 
     def test_public_materials_exclude_personal_identifiers(self):
-        release.public_copy("StepX Companion 0.2.186，微信群更新视频，Android 16")
+        release.public_copy("StepX Companion 0.2.187，微信群更新视频，Android 16")
         for text in ("/home/example/notes", r"C:\Users\example\file", "测试号码 13800000000", "作者个人微信"):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 release.public_copy(text)
@@ -166,7 +166,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.git.latest["id"], 1)
 
     def test_newer_release_keeps_existing_latest(self):
-        self.git.latest = {"tag_name": "v0.2.187", "id": 4}
+        self.git.latest = {"tag_name": "v0.2.188", "id": 4}
         with self.assertRaisesRegex(ValueError, "newer"):
             self.publish()
         self.assertTrue(self.git.item["draft"])
