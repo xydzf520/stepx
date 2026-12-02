@@ -141,6 +141,21 @@ class PlayStoreTests(unittest.TestCase):
         self.assertEqual(self.install(), {"installed": True, "new_packages": 0})
         self.assertEqual(self.phone.commands, [])
 
+    def test_unconfirmed_install_or_signature_conflict_does_not_trigger_assisted_retry(self):
+        phone = object.__new__(app.Phone)
+        phone.prefix = ["adb", "-s", "fixture"]
+        with patch.object(app, "run", side_effect=app.Problem("timeout", "timeout", True)):
+            for cmd, code in (("install", "commit_unconfirmed"), ("install-multi-package", "commit_unconfirmed"), ("shell", "timeout")):
+                with self.assertRaises(app.Problem) as failure:
+                    phone.command(cmd, "fixture")
+                self.assertEqual(failure.exception.code, code)
+                self.assertEqual(failure.exception.retryable, cmd == "shell")
+        failure = subprocess.CompletedProcess([], 1, "", "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]")
+        with patch.object(app, "run", return_value=failure), self.assertRaises(app.Problem) as problem:
+            phone.command("install", "fixture")
+        self.assertEqual(problem.exception.code, "signature_mismatch")
+        self.assertFalse(problem.exception.retryable)
+
     def test_only_a_missing_archive_offers_a_directory_picker(self):
         self.assertTrue(self.inspect()["needs_media"])
         for key, value in (("user", "10"), ("sdk", "35"), ("abi", "x86"), ("retained", {app.STORE})):
@@ -256,8 +271,12 @@ class PlayStoreTests(unittest.TestCase):
         self.present()
         self.phone.focus = "Application Error: " + app.STORE
         self.phone.fail_after_start = True
-        with self.assertRaisesRegex(app.Problem, "系统用户管理权限"):
+        with self.assertRaisesRegex(app.Problem, "系统用户管理权限") as caught:
             self.verify()
+        self.assertEqual(caught.exception.code, "store_system_permission")
+        self.assertIn("SecurityException", str(caught.exception))
+        self.assertIn("MANAGE_USERS", str(caught.exception))
+        self.assertNotIn("CREATE_USERS", str(caught.exception))
         self.assertEqual(self.inspect()["store_state"], "system_permission")
 
     def test_stale_and_unrelated_crashes_do_not_become_verified(self):

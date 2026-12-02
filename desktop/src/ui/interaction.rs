@@ -636,6 +636,7 @@ impl Companion {
             Action::ToggleSystemService(_,_)|Action::DebloatPresetServices|Action::RestoreAllSystemServices=>("更改手机系统服务？",vec!["此操作会修改当前手机上的系统服务状态，可能影响相关应用。请核对页面中选择的服务。".into()],"确认更改",true),
             Action::NeoConnectAmoo=>("连接 Amoo 后台操作？",vec!["向手机 Amoo 的当前账号发送技能安装请求；同名技能会先备份，再更新。".into(),"只安装调用说明，不启动手机操作。需等待 Amoo 验证安装成功，之后在新会话中使用；手机要求授权时请本人确认。".into()],"确认并查看安装对话",true),
             Action::NeoExecutionMode(background)=>("切换任务执行位置？",vec![if *background {"后续任务会使用手机系统的后台虚拟屏；同一应用可能迁入虚拟屏。需要解锁手机，截图发给已配置的模型，任务结束自动释放。".into()} else {"后续任务会操作手机当前屏幕，可随时暂停或停止。".into()},"此设置立即保存到手机，用于伴侣、电脑与 Amoo 的新任务。".into()],"确认并应用",true),
+            Action::GoogleAmooRepair=>("用手机 Amoo 协助修复 Google Play？",vec!["本次向手机 Amoo 账号发送组件有无、商店入口状态和可重试的错误类别。桌面会核对建议，按需补装并打开商店验证；手机安装提示仍需本人确认。".into()],"开始修复",true),
             Action::CompanionInstall|Action::NeoInstall|Action::GoogleSuiteInstall|Action::BackScreen(BackScreenAction::CompanionInstall)=>("安装到当前手机？",vec!["将安装或更新页面所选组件，并配置所需权限。请保持连接；手机有系统授权提示时需要你确认。".into()],"确认安装",true),
             _=>return false,
         };

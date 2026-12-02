@@ -3910,6 +3910,9 @@ impl Companion {
         if checking || self.busy {
             buttons = vec![self.disabled_button("正在检测")];
         } else if g.checked {
+            if g.standard_install && !g.install_blocked && !g.store_permission_blocked {
+                buttons.push(self.button("google-amoo-repair","用 Amoo 修复",Action::GoogleAmooRepair,Btn::Secondary));
+            }
             if g.store_launchable {
                 buttons.push(self.button("google-store-launch","验证商店启动",Action::GoogleVerifyStore,Btn::Primary));
             }

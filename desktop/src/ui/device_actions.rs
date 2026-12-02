@@ -2339,6 +2339,23 @@ impl Companion {
                 );
             }
             Action::InspectInputMethod | Action::SwitchInputMethodFcitx5(_) => {}
+            Action::GoogleAmooRepair => {
+                if let Some(reason) = self.google_mutation_wait_reason() {
+                    self.google_recovery.inspection_error = reason.into();
+                    return;
+                }
+                self.google_recovery.coordinator.cancel();
+                self.google_recovery.inspect_requested = true;
+                self.google_recovery.inspection_error.clear();
+                let progress = self.google_progress.clone();
+                *progress.lock().unwrap_or_else(|p| p.into_inner()) = "正在读取这台手机的 Google 组件…".into();
+                self.with_device("正在使用 Amoo 检查 Google Play 安装…", move |adb, d| {
+                    let message = stepx_companion::google::repair_with_amoo(&d, adb, |label| {
+                        *progress.lock().unwrap_or_else(|p| p.into_inner()) = label.into();
+                    })?;
+                    Ok(Outcome::Notice(message))
+                });
+            }
             Action::GoogleVerifyStore => {
                 if self.busy {
                     return;

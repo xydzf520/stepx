@@ -50,7 +50,9 @@ def run(args, timeout=35):
     try:
         return subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired as exc:
+        raise Problem("timeout", "本次设备操作超时，需要重新核对手机上的组件状态。", True) from exc
+    except OSError as exc:
         raise Problem("tool_unavailable", "无法完成本机工具调用。请检查 Android 工具和设备连接。", True) from exc
 
 
@@ -64,14 +66,21 @@ class Phone:
             raise Problem("device_changed", "当前连接的手机与所选设备不一致，请重新选择。", True)
 
     def command(self, *args, timeout=35):
-        result = run(self.prefix + list(args), timeout)
+        try:
+            result = run(self.prefix + list(args), timeout)
+        except Problem as exc:
+            if exc.code == "timeout" and args[0] in ("install", "install-multi-package"):
+                raise Problem("commit_unconfirmed", "Android 安装器尚未确认结果。请查看手机安装提示，再重新检测已安装的组件。") from exc
+            raise
         output = (result.stdout + "\n" + result.stderr).strip()
         if result.returncode or re.search(r"(?m)^Failure\s*\[", output):
             if "USER_RESTRICTED" in output or "CANCELED_BY_USER" in output:
                 raise Problem("install_permission", "手机未允许本次安装，请查看手机上的安装确认提示。")
             if "INSUFFICIENT_STORAGE" in output:
                 raise Problem("storage_full", "手机存储空间不足，请清理后重试。")
-            if "ALREADY_EXISTS" in output or "UPDATE_INCOMPATIBLE" in output:
+            if "UPDATE_INCOMPATIBLE" in output:
+                raise Problem("signature_mismatch", "Android 拒绝覆盖签名不匹配的组件，请核对已有组件的来源。")
+            if "ALREADY_EXISTS" in output:
                 raise Problem("package_changed", "手机组件的安装状态已变化，请重新检测。", True)
             raise Problem("adb_failed", "手机未完成此次操作，请确认连接和当前用户后重新检测。", True)
         return result.stdout.strip()
@@ -337,7 +346,7 @@ def verify(phone, directory, state):
         stable = stable + 1 if current.startswith(STORE + "/") else 0
     if stable >= 3:
         outcome = "foreground"
-    elif crash_buffer(phone) - previous:
+    elif new_crashes := crash_buffer(phone) - previous:
         outcome = "system_permission"
     else:
         raise Problem("launch_unconfirmed", "未观察到 Play 商店稳定停留在前台。请解锁手机后重新验证。", True)
@@ -346,7 +355,12 @@ def verify(phone, directory, state):
         raise Problem("package_changed", "商店或手机系统已更新，请重新验证。", True)
     write_record(record_path(state, phone.hardware), identity, outcome)
     if outcome == "system_permission":
-        raise Problem("store_system_permission", "原生 Play 商店在启动时缺少系统用户管理权限而退出。")
+        # Only export the permission names present in this launch's own crash.
+        permissions = sorted({name for _, _, message in new_crashes
+                              for name in re.findall(r"\b(?:MANAGE_USERS|CREATE_USERS)\b", message)})
+        evidence = " / ".join(permissions)
+        raise Problem("store_system_permission",
+                      f"原生 Play 商店在启动时缺少系统用户管理权限而退出。SecurityException（{evidence}）")
     return {"state": outcome}
 
 

@@ -1013,6 +1013,7 @@ pub(crate) enum Action {
     GoogleSuiteInstall,
     GoogleSuiteInspect,
     GoogleVerifyStore,
+    GoogleAmooRepair,
     GoogleSuiteMaintain,
     GoogleSuiteRollback,
     GoogleSuiteSnapshot,
