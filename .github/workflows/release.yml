@@ -1,13 +1,13 @@
-name: StepX 0.2.188 · build and publish
+name: StepX 0.2.189 · build and publish
 on:
   push:
-    branches: [codex/release-0.2.188]
+    branches: [codex/release-0.2.189]
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
-  group: stepx-public-0.2.188
+  group: stepx-public-0.2.189
   cancel-in-progress: false
 env:
   PYTHONUTF8: '1'
@@ -17,7 +17,7 @@ env:
 
 jobs:
   inputs:
-    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.188'
+    if: github.repository == 'xydzf520/stepx' && github.ref == 'refs/heads/codex/release-0.2.189'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -124,6 +124,12 @@ jobs:
           cargo test --release --locked --manifest-path desktop/Cargo.toml --lib mcp_directory
           cargo test --release --locked --manifest-path desktop/Cargo.toml --lib release_notes
           cargo test --release --locked --manifest-path desktop/Cargo.toml --bin stepx-companion mcp_directory_normal_entry
+      - name: Test diagnostic export and assisted Google Play installation
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib diagnostics::export
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib google::
+          cargo test --release --locked --manifest-path desktop/Cargo.toml --lib runtime_grant
       - name: Build desktop executable
         run: cargo build --release --locked --bin stepx-companion --manifest-path desktop/Cargo.toml
       - name: Audit public resources, verify signatures and smoke-test native package
@@ -131,7 +137,7 @@ jobs:
         run: |
           binary=desktop/target/release/stepx-companion
           if [[ "$RUNNER_OS" == Windows ]]; then binary="${binary}.exe"; fi
-          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.188 --dist dist
+          python scripts/public-desktop/package_public_desktop.py --source . --binary "$binary" --platform "${{ matrix.platform }}" --version 0.2.189 --dist dist
       - uses: actions/upload-artifact@v4
         with:
           name: public-${{ matrix.platform }}
@@ -141,7 +147,7 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Verify release assets and publish 0.2.188
+    name: Verify release assets and publish 0.2.189
     needs: [inputs, build]
     permissions:
       contents: write

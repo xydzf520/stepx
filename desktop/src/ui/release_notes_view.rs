@@ -39,6 +39,7 @@ fn category_icon(id: &str) -> UiIcon {
         "ai" => UiIcon::Sparkles,
         "planning" => UiIcon::Calendar,
         "phone-tools" => UiIcon::Smartphone,
+        "diagnostics" => UiIcon::Tools,
         _ => UiIcon::Shield,
     }
 }
@@ -53,6 +54,7 @@ fn category_label(id: &str) -> &'static str {
         "ai" => "AI 成果",
         "planning" => "安排",
         "phone-tools" => "手机工具",
+        "diagnostics" => "排障日志",
         "performance" => "性能",
         _ => "连接与数据",
     }

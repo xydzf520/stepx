@@ -269,21 +269,8 @@ pub fn history() -> &'static [HistorySection] {
 
 pub fn image_asset(path: &str) -> Option<&'static [u8]> {
     Some(match path {
-        "release-notes/tools.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/tools.png"
-        )),
-        "release-notes/agent.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/agent.png"
-        )),
-        "release-notes/phone.png" => include_bytes!(concat!(
-            "../assets/release-notes/",
-            env!("CARGO_PKG_VERSION"),
-            "/phone.png"
-        )),
+        "release-notes/settings.png" => include_bytes!(concat!("../assets/release-notes/", env!("CARGO_PKG_VERSION"), "/settings.png")),
+        "release-notes/history.png" => include_bytes!(concat!("../assets/release-notes/", env!("CARGO_PKG_VERSION"), "/history.png")),
         _ => return None,
     })
 }
@@ -294,7 +281,7 @@ mod tests {
     #[test]
     fn bundled_story_has_real_decodable_bounded_images() {
         let notes = ReleaseNotes::parse(MANIFEST).unwrap();
-        assert_eq!(notes.baseline, "0.2.187");
+        assert_eq!(notes.baseline, "0.2.188");
         assert!(history()
             .first()
             .unwrap()
@@ -336,9 +323,8 @@ mod tests {
         let feature_ids: HashSet<_> = notes.categories.iter()
             .flat_map(|category| category.features.iter().map(|feature| feature.id.as_str()))
             .collect();
-        assert!(feature_ids.contains("catalog-versions"));
-        assert!(feature_ids.contains("system-confirmation"));
-        assert!(feature_ids.contains("install-result"));
+        assert!(feature_ids.contains("export-summary"));
+        assert!(feature_ids.contains("permission-evidence"));
         for item in &notes.categories {
             assert!(image_asset(&item.image).is_some());
         }

@@ -1,0 +1,110 @@
+{
+  "version": "0.2.189",
+  "baseline": "0.2.188",
+  "baseline_url": "https://github.com/xydzf520/stepx/releases/tag/v0.2.188",
+  "date": "2026-12-02",
+  "title": "出错后，一键导出排障日志",
+  "summary": "保存桌面端的排障日志，并在 Google Play 普通安装失败时使用 Amoo 检查和补装。",
+  "captured_from": "Linux 隔离桌面，0.2.188 开发构建的日志导出界面，模拟权限失败",
+  "highlights": [
+    {
+      "id": "highlight-export-summary",
+      "category": "diagnostics",
+      "title": "出错后把日志保存到电脑",
+      "summary": "手机断开后也能保存最近 30 天、最多 300 条记录。",
+      "image": "release-notes/settings.png",
+      "image_alt": "桌面设置中的导出按钮与详细原文开关",
+      "caption": "桌面设置中的导出按钮与详细原文开关",
+      "action_label": "查看详情"
+    },
+    {
+      "id": "highlight-permission-evidence",
+      "category": "diagnostics",
+      "title": "区分授权被拒与授权后回读失败",
+      "summary": "看到失败的是哪个权限，以及系统是否给出了具体原因。",
+      "image": "release-notes/history.png",
+      "image_alt": "操作历史中的失败记录与导出按钮",
+      "caption": "操作历史中的失败记录与导出按钮",
+      "action_label": "查看详情"
+    }
+  ],
+  "categories": [
+    {
+      "id": "diagnostics",
+      "title": "排障日志",
+      "outcome": "从设置或操作历史保存日志。",
+      "image": "release-notes/settings.png",
+      "features": [
+        {
+          "id": "export-summary",
+          "title": "出错后把日志保存到电脑",
+          "benefit": "手机断开后也能保存最近 30 天、最多 300 条记录。",
+          "destination": "settings",
+          "versions": [
+            "0.2.189"
+          ],
+          "details": [
+            "默认摘要包含时间、版本、模块与能识别的错误特征。需要详细原文时，开关仅对一次导出生效。"
+          ],
+          "kind": "新增",
+          "condition": null
+        },
+        {
+          "id": "permission-evidence",
+          "title": "区分授权被拒与授权后回读失败",
+          "benefit": "看到失败的是哪个权限，以及系统是否给出了具体原因。",
+          "destination": "settings",
+          "versions": [
+            "0.2.189"
+          ],
+          "details": [
+            "应用未声明权限和系统拒绝授权需要分别排查。旧记录保留原有信息。"
+          ],
+          "kind": "改进",
+          "condition": null
+        },
+        {
+          "id": "amoo-google-install",
+          "title": "用 Amoo 修复 Google Play 普通安装",
+          "benefit": "只补缺少的组件，然后实际打开商店验证。",
+          "destination": "google_play",
+          "versions": [
+            "0.2.189"
+          ],
+          "details": [
+            "在「小工具 → Google Play」选择「用 Amoo 修复」。签名冲突或需要手机确认时，桌面会停止并提示原因。"
+          ],
+          "kind": "新增",
+          "condition": "需连接已登录 Amoo 的手机。PZ261A 构建 26 的原生商店仍受系统权限限制。"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    "详细原文可能含文件名，分享前请检查。"
+  ],
+  "video": {
+    "chapters": [
+      {
+        "second": 0,
+        "frame": 0,
+        "title": "从设置导出"
+      },
+      {
+        "second": 8,
+        "frame": 99,
+        "title": "查看失败记录"
+      }
+    ],
+    "title": "如何导出排障日志",
+    "summary": "在设置和操作历史中找到导出入口。",
+    "duration_seconds": 20,
+    "captured_from": "Linux 隔离桌面，0.2.188 开发构建的日志导出界面，模拟权限失败",
+    "poster": "release-notes/settings.png",
+    "caption": "桌面客户端界面，使用模拟故障演示。",
+    "file": "release-notes/tour.mp4",
+    "native_file": "release-notes/tour.h264",
+    "fps": 12,
+    "frame_count": 238
+  }
+}
