@@ -17,6 +17,7 @@ fn main() -> anyhow::Result<()> {
                 | "-V"
                 | "--help"
                 | "-h"
+                | "--export-logs"
                 | "--doctor"
                 | "--check-runtime"
                 | "--check-apk"
@@ -35,6 +36,13 @@ fn main() -> anyhow::Result<()> {
                 AttachConsole(u32::MAX);
             }
         }
+    }
+    if let Some(i) = std::env::args_os().position(|arg| arg == "--export-logs") {
+        let destination = std::env::args_os().nth(i + 1)
+            .map(std::path::PathBuf::from).ok_or_else(|| anyhow::anyhow!("用法：--export-logs <日志.txt>"))?;
+        let report = stepx_companion::diagnostics::export::export_new(&destination)?;
+        writeln!(std::io::stdout(), "{}", report.status(&destination))?;
+        return Ok(());
     }
     if let Some(i)=std::env::args().position(|v|v=="--restore-database") {
         let source=std::env::args().nth(i+1).ok_or_else(||anyhow::anyhow!("请提供数据库备份路径"))?;
@@ -67,7 +75,7 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     if std::env::args().any(|arg| arg == "--help" || arg == "-h") {
-        let _ = writeln!(std::io::stdout(), "StepX Companion · 手机与电脑的桌面伴侣 (macOS / Windows / Linux)\n\n运行：stepx-companion\n诊断连接：stepx-companion --doctor\n备份维护：--maintain-database\n离线恢复（先退出客户端）：--restore-database /absolute/backup.sqlite3\n扫码配对：stepx-companion --pair-qr\n简洁模式：--compact（Amoo 对话 / 手机通知统一小窗）；兼容 --mini-ai、--mini-notify\n界面主题：--light | --dark（默认跟随系统主题，或设置 STEPX_THEME=light|dark）\n界面截图（需要 ui-capture feature）：--capture-ui /absolute/path.png\n指定初始页：--page home|terminal|overview|amoo|sms|notifications|files|apps|tools|wallpapers|connect\n工具详情：--page tools --tool updates|storage|google|companion|neo|apk|screen|services|input-method|device|clipboard|mcp-hub|ai-safety|wellbeing|weather|wallpaper");
+        let _ = writeln!(std::io::stdout(), "StepX Companion · 手机与电脑的桌面伴侣 (macOS / Windows / Linux)\n\n运行：stepx-companion\n诊断连接：stepx-companion --doctor\n离线导出排障日志：--export-logs <日志.txt>\n备份维护：--maintain-database\n离线恢复（先退出客户端）：--restore-database /absolute/backup.sqlite3\n扫码配对：stepx-companion --pair-qr\n简洁模式：--compact（Amoo 对话 / 手机通知统一小窗）；兼容 --mini-ai、--mini-notify\n界面主题：--light | --dark（默认跟随系统主题，或设置 STEPX_THEME=light|dark）\n界面截图（需要 ui-capture feature）：--capture-ui /absolute/path.png\n指定初始页：--page home|terminal|overview|amoo|sms|notifications|files|apps|tools|wallpapers|connect\n工具详情：--page tools --tool updates|storage|google|companion|neo|apk|screen|services|input-method|device|clipboard|mcp-hub|ai-safety|wellbeing|weather|wallpaper");
         return Ok(());
     }
     if !cfg!(feature = "ui-capture") && std::env::args().any(|arg| arg == "--capture-ui") {
@@ -126,7 +134,17 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     #[cfg(feature = "desktop-ui")]
-    return ui::run();
+    {
+        let demo = cfg!(feature = "ui-capture") && std::env::args().any(|arg| arg == "--demo");
+        if !demo {
+            stepx_companion::diagnostics::export::install_panic_hook();
+        }
+        let result = ui::run();
+        if let Err(error) = &result {
+            if !demo { stepx_companion::diagnostics::export::record_startup_failure(error); }
+        }
+        return result;
+    }
     #[cfg(not(feature = "desktop-ui"))]
     anyhow::bail!("此构建未启用桌面 UI。可以使用 --doctor 检查设备连接。");
 }

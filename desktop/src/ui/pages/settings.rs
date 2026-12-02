@@ -13,6 +13,13 @@ use stepx_companion::{
     settings::Appearance,
 };
 impl Companion {
+    pub(in crate::ui) fn diagnostic_export_button(&self, id: &str) -> El {
+        if self.settings.diagnostic_export.is_some() {
+            return self.disabled_button("正在导出…");
+        }
+        let label = if self.settings.export_details { "导出详细日志…" } else { "导出日志…" };
+        self.button_icon(id, label, UiIcon::Download, Action::Settings(S::ExportDiagnostics), Btn::Primary)
+    }
     fn setting_button(&self, id: &str, label: &str, action: S) -> El {
         self.button(id, label, Action::Settings(action), Btn::Secondary)
     }
@@ -216,12 +223,22 @@ impl Companion {
         }
         match tab {
             0 => {
-                cards.push(self.voice_settings_card());
-                cards.push(self.panel(vec![
+                let mut diagnostics = vec![
                     self.section_heading(UiIcon::Tools, "排障日志"),
                     self.setting_row(
-                        "操作结果与失败原因",
-                        "查看最近 30 天的本机日志，可重试读取失败的操作。",
+                        "导出到本机",
+                        "最近 30 天，最多 300 条。手机断开后也能保存。",
+                        self.diagnostic_export_button("settings-export-diagnostics"),
+                    ),
+                    self.setting_row(
+                        "附加本次导出的详细原文",
+                        "默认只含事件和错误特征。原文可能含文件名或个人信息，分享前请检查。",
+                        self.setting_toggle("settings-diagnostic-details", self.settings.export_details,
+                            Action::Settings(S::ToggleDiagnosticDetails)),
+                    ),
+                    self.setting_row(
+                        "操作历史",
+                        "查看失败原因，重试可恢复的操作。",
                         self.button_icon(
                             "settings-diagnostics",
                             "查看日志",
@@ -230,7 +247,12 @@ impl Companion {
                             Btn::Secondary,
                         ),
                     ),
-                ]));
+                ];
+                if let Some(message) = &self.settings.export_status {
+                    diagnostics.push(self.text(message, CAPTION, p.text2));
+                }
+                cards.push(self.panel(diagnostics));
+                cards.push(self.voice_settings_card());
                 let modes = [
                     (Appearance::System, "跟随系统"),
                     (Appearance::Light, "浅色"),

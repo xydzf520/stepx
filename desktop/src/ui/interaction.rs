@@ -186,9 +186,9 @@ impl Companion {
             if range.end < total { self.button(format!("{key}-next"),"下一页",Action::ListPage(key.into(),page+1),Btn::Ghost) } else { self.disabled_button("下一页") },
         ]))
     }
-    pub(super) fn record_operation_error(&mut self, error: &anyhow::Error) {
+    pub(super) fn record_operation_error(&mut self, page: Page, error: &anyhow::Error) {
         let context = error.downcast_ref::<OperationFailure>().cloned();
-        self.record_notice("操作未完成", format!("{error:#}"));
+        self.record_notice_on(context.as_ref().map_or(page, |origin| origin.page), "操作未完成".into(), format!("{error:#}"));
         self.attach_operation_failure(context);
     }
     pub(super) fn attach_operation_failure(&mut self, context: Option<OperationFailure>) {
@@ -197,10 +197,12 @@ impl Companion {
         }
     }
     pub(super) fn record_notice(&mut self, title: impl Into<String>, detail: impl Into<String>) {
+        self.record_notice_on(self.page, title.into(), detail.into());
+    }
+    fn record_notice_on(&mut self, page: Page, title: String, detail: String) {
         self.ensure_diagnostics_loaded();
-        let title = title.into();
-        let detail = detail.into();
-        let entry = stepx_companion::diagnostics::Entry::new(&title, &detail);
+        let mut entry = stepx_companion::diagnostics::Entry::new(&title, &detail);
+        entry.page = page.title().into();
         if let Some(writer) = &self.interaction.diagnostic_writer {
             writer.send(entry.clone());
         }
@@ -292,6 +294,11 @@ impl Companion {
                         self.handle_action(&Action::Page(failure.page), ctx);
                     }
                 }
+                ctx.notify();
+                return true;
+            }
+            Action::Settings(settings_state::SettingsAction::ExportDiagnostics) if self.interaction.history_open => {
+                self.choose_diagnostic_export();
                 ctx.notify();
                 return true;
             }
@@ -853,6 +860,9 @@ impl Companion {
                 CAPTION,
                 p.text2,
             )];
+            if let Some(message) = &self.settings.export_status {
+                body.push(self.text(message, CAPTION, p.text2));
+            }
             let writer_error = self
                 .interaction
                 .diagnostic_writer
@@ -921,7 +931,7 @@ impl Companion {
             (
                 "排障日志",
                 body,
-                vec![self.button("review-close", "关闭", Action::ReviewCancel, Btn::Primary)],
+                vec![self.diagnostic_export_button("history-export"), self.button("review-close", "关闭", Action::ReviewCancel, Btn::Secondary)],
             )
         } else {
             return None;
@@ -1023,8 +1033,9 @@ mod diagnostic_tests {
             Some("original-phone".into()),
         );
         let error = anyhow::anyhow!("No such file or directory").context(operation);
-        app.record_operation_error(&error);
+        app.record_operation_error(Page::Sms, &error);
         let entry = &app.interaction.diagnostics[0];
+        assert_eq!(entry.page, Page::Files.title());
         assert!(entry.detail.contains("No such file or directory"));
         let retry = &app.interaction.failures[&entry.id];
         assert_eq!(retry.serial.as_deref(), Some("original-phone"));

@@ -1,4 +1,5 @@
 //! Bounded local operation diagnostics. No executable retry commands are persisted.
+pub mod export;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -15,6 +16,10 @@ pub struct Entry {
     pub at: i64,
     pub title: String,
     pub detail: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub page: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
 }
 impl Entry {
     pub fn new(title: &str, detail: &str) -> Self {
@@ -22,6 +27,8 @@ impl Entry {
             id: format!("{:016x}", rand::random::<u64>()),
             at: chrono::Utc::now().timestamp_millis(),
             title: sanitize(title).chars().take(120).collect(),
+            page: String::new(),
+            version: crate::build_info::VERSION.into(),
             detail: sanitize(detail).chars().take(1200).collect(),
         }
     }
@@ -268,7 +275,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("operations.json");
         let now = chrono::Utc::now().timestamp_millis();
-        let entries = (0..300).map(|i|Entry {id:format!("entry-{i:03}"),at:now-i,title:format!("事件 {i}"),detail:"保留正文".into()}).collect();
+        let entries = (0..300).map(|i|Entry {id:format!("entry-{i:03}"),at:now-i,title:format!("事件 {i}"),detail:"保留正文".into(),page:String::new(),version:String::new()}).collect();
         append(&path,entries).unwrap();
         let mut loaded = Vec::new();
         for offset in (0..300).step_by(30) {
@@ -280,7 +287,7 @@ mod tests {
         assert_eq!(loaded.iter().collect::<std::collections::HashSet<_>>().len(),300);
         let db = crate::data_store::database_for(&path);
         let before = crate::data_store::with_connection(&db,|c|Ok(c.total_changes())).unwrap();
-        append(&path,vec![Entry{id:"latest".into(),at:now+1,title:"新事件".into(),detail:"新正文".into()}]).unwrap();
+        append(&path,vec![Entry{id:"latest".into(),at:now+1,title:"新事件".into(),detail:"新正文".into(),page:String::new(),version:String::new()}]).unwrap();
         let after = crate::data_store::with_connection(&db,|c|Ok(c.total_changes())).unwrap();
         assert_eq!(after-before,3,"one append, one expiry, one snapshot revision; no rewriting old bodies");
         assert_eq!(load_page(&path,0,30).unwrap().entries[0].id,"latest");

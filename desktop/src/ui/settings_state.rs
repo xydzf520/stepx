@@ -37,6 +37,8 @@ pub(super) enum SettingsAction {
     ToggleAppsSort,
     OpenConfigDir,
     OpenStateDir,
+    ExportDiagnostics,
+    ToggleDiagnosticDetails,
 }
 pub(super) struct SettingsUi {
     pub value: Settings,
@@ -49,6 +51,9 @@ pub(super) struct SettingsUi {
     pub hidden: bool,
     pub changelog: bool,
     pub sync_status: String,
+    pub export_details: bool,
+    pub export_status: Option<String>,
+    pub(super) diagnostic_export: Option<mpsc::Receiver<std::result::Result<String, String>>>,
     pub staging: Option<mpsc::Receiver<std::result::Result<String, String>>>,
     pub apps_filter: u8,
     pub apps_sort_by_name: bool,
@@ -73,6 +78,9 @@ impl Default for SettingsUi {
             hidden: false,
             changelog: false,
             sync_status: String::new(),
+            export_details: false,
+            export_status: None,
+            diagnostic_export: None,
             staging: None,
             apps_filter: 0,
             apps_sort_by_name: true,
@@ -282,6 +290,16 @@ impl Companion {
                 let dir = stepx_companion::resources::user_config().join("stepx-companion");
                 let _ = std::fs::create_dir_all(&dir);
                 return work_state::open_work_path(&dir);
+            }
+            SettingsAction::ExportDiagnostics => {
+                self.choose_diagnostic_export();
+                ctx.notify();
+                return Ok(());
+            }
+            SettingsAction::ToggleDiagnosticDetails => {
+                self.settings.export_details = !self.settings.export_details;
+                ctx.notify();
+                return Ok(());
             }
             SettingsAction::OpenStateDir => {
                 let dir = stepx_companion::resources::user_state();
@@ -533,7 +551,48 @@ impl Companion {
             }
         }
     }
+    pub(super) fn choose_diagnostic_export(&mut self) {
+        if self.settings.diagnostic_export.is_some() { return; }
+        let name = format!("StepX-排障日志-{}.txt", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+        let detailed = self.settings.export_details;
+        self.choose_path(
+            stepx_companion::file_dialog::FileDialog::new()
+                .set_title("导出排障日志")
+                .set_filename(&name)
+                .add_filter("文本日志", &["txt"]),
+            DialogKind::SaveFile,
+            move |app, destination, _| {
+                let session = app.interaction.diagnostics.clone();
+                let source = (!app.demo_mode).then(stepx_companion::diagnostics::path);
+                let (tx, rx) = mpsc::channel();
+                std::thread::Builder::new().name("diagnostics-export".into()).spawn(move || {
+                    let result = stepx_companion::diagnostics::export::export(
+                        source.as_deref(), &session, &destination, detailed,
+                    ).map(|report| report.status(&destination)).map_err(|e| format!("{e:#}"));
+                    let _ = tx.send(result);
+                })?;
+                app.settings.diagnostic_export = Some(rx);
+                app.settings.export_status = Some("正在导出日志…".into());
+                // Consent applies only to the export that was just started.
+                app.settings.export_details = false;
+                Ok(())
+            },
+        );
+    }
     pub(super) fn tick_settings(&mut self, ctx: &mut ViewContext<Self>) {
+        if let Some(result) = self.settings.diagnostic_export.as_ref().map(|rx| rx.try_recv()) {
+            let feedback = match result {
+                Ok(Ok(text)) => Some(text),
+                Ok(Err(error)) => Some(format!("导出失败：{error}")),
+                Err(mpsc::TryRecvError::Disconnected) => Some("日志导出意外中断，请重试".into()),
+                Err(mpsc::TryRecvError::Empty) => None,
+            };
+            if let Some(feedback) = feedback {
+                self.settings.diagnostic_export = None;
+                self.settings.export_status = Some(feedback);
+                ctx.notify();
+            }
+        }
         if let Some(result) = self
             .settings
             .staging

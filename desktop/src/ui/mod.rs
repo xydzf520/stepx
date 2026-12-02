@@ -3168,7 +3168,7 @@ impl Companion {
             }
             self.error = result.is_err();
             if let Err(e) = &result {
-                self.record_operation_error(e);
+                self.record_operation_error(completed_page, e);
             }
             match result {
                 Err(e) => {
@@ -3260,7 +3260,7 @@ impl Companion {
                         }
                         Err(e) => {
                             self.initializing = false;
-                            self.record_operation_error(&e);
+                            self.record_operation_error(completed_page, &e);
                             let err_str = format!("{e:#}");
                             if matches!(completed_page, Page::Apps | Page::AppStore) {
                                 self.apps_loaded = true;

@@ -208,28 +208,39 @@ fn oem_exempt(text: &str) -> Result<bool> {
     Ok(exempt)
 }
 
-/// These three runtime permissions are explicitly authorized as part of install.
-/// Keep the list fixed to the app's actual camera, notification and call-state features.
+/// Keep the ordinary runtime grants and their per-user readback in one ADB round trip.
 pub fn grant_runtime_permissions(adb: &Adb, device: &Device) -> Result<()> {
     let transport = device.resolve_active_transport(adb)?;
+    let dump = adb.script(&transport, &runtime_grant_script())
+        .context("StepX伴侣运行权限检查未完成")?;
+    check_runtime_grants(&dump)
+}
+
+fn runtime_grant_script() -> String {
     let mut script = String::new();
     for permission in RUNTIME_PERMISSIONS {
         script.push_str(&format!(
-            "pm grant --user 0 {PACKAGE} {permission} || {{ printf 'STEPX_GRANT_FAILED:{permission}\\n'; exit 0; }}; "
+            "reason=$(pm grant --user 0 {PACKAGE} {permission} 2>&1) || {{ printf 'STEPX_GRANT_FAILED:{permission}\\n'; printf '%s\\n' \"$reason\" | sed 's/^/STEPX_GRANT_DETAIL: /'; exit 0; }}; "
         ));
     }
     script.push_str(&format!("dumpsys package {PACKAGE}"));
-    let dump = adb
-        .script(&transport, &script)
-        .context("StepX伴侣已安装，但授予运行权限失败")?;
+    script
+}
+
+fn check_runtime_grants(dump: &str) -> Result<()> {
+    // A rejected grant stops the script before dumpsys. Find its marker before
+    // reading back any permission, including ones earlier in the batch.
+    if let Some(permission) = dump.lines().find_map(|s| s.strip_prefix("STEPX_GRANT_FAILED:")) {
+        ensure!(RUNTIME_PERMISSIONS.contains(&permission), "手机返回了未知的权限检查结果");
+        let mut reasons = dump.lines().filter_map(|s| s.strip_prefix("STEPX_GRANT_DETAIL: "))
+            .map(str::trim).filter(|s| !s.is_empty());
+        let reason = reasons.clone().find(|s| s.contains("Exception:") || s.starts_with("Error:"))
+            .or_else(|| reasons.next()).unwrap_or("系统未返回具体原因");
+        let reason: String = crate::diagnostics::sanitize(reason).chars().take(320).collect();
+        bail!("StepX伴侣已安装，但授予 {permission} 失败（用户 0）：{reason}");
+    }
     for permission in RUNTIME_PERMISSIONS {
-        if dump.contains(&format!("STEPX_GRANT_FAILED:{permission}")) {
-            bail!("StepX伴侣已安装，但授予 {permission} 失败");
-        }
-        ensure!(
-            granted(&dump, permission),
-            "StepX伴侣已安装，但用户 0 的 {permission} 未通过授权回读"
-        );
+        ensure!(granted(dump, permission), "StepX伴侣已安装，但用户 0 的 {permission} 未通过授权回读");
     }
     Ok(())
 }
@@ -1305,6 +1316,46 @@ android.permission.CAMERA_EXTRA: granted=true";
                 .granted
         );
     }
+    #[cfg(unix)]
+    #[test]
+    fn runtime_grant_rejection_reaches_export_with_the_actual_permission() {
+        let fixture = r#"
+            pm() {
+                if [ "$5" = android.permission.POST_NOTIFICATIONS ]; then
+                    echo "java.lang.SecurityException: Package fixture.private has not requested permission $5" >&2
+                    return 1
+                fi
+                return 0
+            }
+            dumpsys() { echo "unexpected readback" >&2; return 2; }
+        "#;
+        let output = std::process::Command::new("sh").arg("-c")
+            .arg(format!("{fixture}\n{}", runtime_grant_script())).output().unwrap();
+        let dump = crate::adb::checked_text(output).unwrap();
+        let error = check_runtime_grants(&dump).unwrap_err().to_string();
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("report.txt");
+        let entry = crate::diagnostics::Entry::new("操作未完成", &error);
+        crate::diagnostics::export::export(None, &[entry], &dest, false).unwrap();
+        let report = std::fs::read_to_string(dest).unwrap();
+        for token in ["android.permission.POST_NOTIFICATIONS", "java.lang.SecurityException", "应用未声明该权限"] {
+            assert!(report.contains(token), "{report}");
+        }
+        for token in ["CAMERA", "fixture.private", "授权回读"] { assert!(!report.contains(token), "{report}"); }
+    }
+
+    #[test]
+    fn runtime_grants_distinguish_readback_from_rejection_without_a_reason() {
+        let dump = "STEPX_GRANT_FAILED:android.permission.CAMERA\nSTEPX_GRANT_DETAIL: ";
+        assert!(check_runtime_grants(dump).unwrap_err().to_string().contains("系统未返回具体原因"));
+        let mut dump = "  User 0: installed=true\n".to_owned();
+        for name in RUNTIME_PERMISSIONS { dump.push_str(&format!("      {name}: granted=true\n")); }
+        assert!(check_runtime_grants(&dump).is_ok());
+        let rejected = dump.replace("CAMERA: granted=true", "CAMERA: granted=false");
+        let error = check_runtime_grants(&rejected).unwrap_err().to_string();
+        assert!(error.contains("CAMERA") && error.contains("授权回读"));
+    }
+
     #[test]
     fn runtime_grants_are_scoped_to_user_zero() {
         let permission = "android.permission.CAMERA";

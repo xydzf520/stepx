@@ -310,7 +310,7 @@ impl Companion {
                     return;
                 }
                 self.initializing = false;
-                self.record_operation_error(&error);
+                self.record_operation_error(page, &error);
                 let err_str = format!("{error:#}");
                 match in_flight {
                     Some(OutcomeApplyInFlight::SmsSend { temp_id, to, body }) => {
